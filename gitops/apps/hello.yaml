@@ -1,0 +1,22 @@
+# Deploys the hello app from gitops/workloads/hello and keeps the cluster matching git.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: hello
+  namespace: argocd
+  # Deleting this Application also deletes everything it created.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:Musabnouman/dockyard.git
+    targetRevision: main
+    path: gitops/workloads/hello
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: hello
+  syncPolicy:
+    automated:
+      prune: true     # remove objects that were deleted from git
+      selfHeal: true  # undo changes made by hand in the cluster

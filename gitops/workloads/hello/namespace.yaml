@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hello
+  labels:
+    # Kubernetes refuses pods in this namespace that break the "restricted" security profile.
+    pod-security.kubernetes.io/enforce: restricted

@@ -1,0 +1,118 @@
+<#
+.SYNOPSIS
+    Brings up the local Dockyard platform: images, cluster, Argo CD, repo access, root app.
+.DESCRIPTION
+    Safe to re-run: each step checks what already exists.
+    Needs Docker Desktop running, plus k3d, helm, kubectl, gh (logged in) and ssh-keygen.
+#>
+$ErrorActionPreference = 'Stop'
+Set-Location (Split-Path $PSScriptRoot -Parent)
+
+$Cluster          = 'dockyard'
+$ArgoChartVersion = '10.20.12'
+$RepoSlug         = 'Musabnouman/dockyard'
+$RepoUrl          = "git@github.com:$RepoSlug.git"
+$KeyPath          = Join-Path $HOME '.dockyard\argocd-deploy-key'
+
+# Every image the platform needs, pinned by digest. A tag (the part after ':') can be moved to
+# point at different content; a digest (sha256:...) is a fingerprint of the exact bytes and
+# cannot. Each image is pulled once by digest into Docker's cache and given its usual name.
+$NodeImages = [ordered]@{   # k3d builds the cluster itself from these
+    'rancher/k3s:v1.35.5-k3s1'       = 'sha256:2074403abe1bded11ef3dde09d457e13be8e0b64c218b1c4f8269b4565cfbc65'
+    'ghcr.io/k3d-io/k3d-proxy:5.9.0' = 'sha256:7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177'
+    'ghcr.io/k3d-io/k3d-tools:5.9.0' = 'sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d'
+}
+$AppImages = [ordered]@{    # copied into the cluster for the pods, so the cluster never downloads them
+    'quay.io/argoproj/argocd:v3.6.6'                       = 'sha256:f9e5538c04b2939ba54b4b880af4eeefd5cd8a87b4c64c8eb7bafb2e7fa057dc'
+    'ecr-public.aws.com/docker/library/redis:8.6.4-alpine' = 'sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763'
+    'ghcr.io/stefanprodan/podinfo:7.0.0'                   = 'sha256:c65807f0db417acb213e4e982c1be730f93a58f34a06ff5115c81b0fc0fa8ddf'
+}
+
+function Step([string]$Message) { Write-Host "==> $Message" -ForegroundColor Cyan }
+
+# Programs like docker, k3d and helm report failure through an exit code, not an exception.
+function Assert-Ok([string]$What) {
+    if ($LASTEXITCODE -ne 0) { throw "$What failed (exit code $LASTEXITCODE)" }
+}
+
+# Makes sure Docker has the image with exactly this digest under this name.
+function Get-PinnedImage([string]$Name, [string]$Digest) {
+    $repo = $Name.Substring(0, $Name.LastIndexOf(':'))
+    $pinned = $false
+    if (docker image ls -q $Name) {
+        $pinned = (docker image inspect --format '{{json .RepoDigests}}' $Name) -match [regex]::Escape("$repo@$Digest")
+    }
+    if (-not $pinned) {
+        docker pull "$repo@$Digest"
+        Assert-Ok "docker pull $repo@$Digest"
+        docker tag "$repo@$Digest" $Name
+        Assert-Ok "docker tag $Name"
+    }
+}
+
+Step 'Images: pinned by digest, downloaded once'
+foreach ($set in $NodeImages, $AppImages) {
+    foreach ($name in $set.Keys) { Get-PinnedImage $name $set[$name] }
+}
+
+Step 'Cluster'
+$names = @(k3d cluster list -o json | ConvertFrom-Json | ForEach-Object { $_.name })
+if ($names -notcontains $Cluster) {
+    k3d cluster create --config infra/k3d/cluster.yaml
+    Assert-Ok 'k3d cluster create'
+}
+kubectl config use-context "k3d-$Cluster" | Out-Null
+Assert-Ok 'kubectl config use-context'
+
+Step 'Copy app images into every cluster node (no network needed)'
+# Done by hand rather than with "k3d image import": on Windows that command mangles the file
+# path, copies nothing, and still exits with 0 (success).
+$tar   = Join-Path $env:TEMP 'dockyard-images.tar'
+$nodes = (kubectl get nodes -o jsonpath='{.items[*].metadata.name}') -split ' '
+docker save --platform linux/amd64 -o $tar @($AppImages.Keys)
+Assert-Ok 'docker save'
+foreach ($node in $nodes) {
+    docker cp $tar "${node}:/tmp/dockyard-images.tar"
+    Assert-Ok "docker cp to $node"
+    docker exec $node ctr -n k8s.io images import /tmp/dockyard-images.tar | Out-Null
+    Assert-Ok "ctr import on $node"
+    docker exec $node rm -f /tmp/dockyard-images.tar
+}
+Remove-Item $tar
+# Trust the result, not the exit code: every node must now list every app image.
+foreach ($node in $nodes) {
+    $tags    = (docker exec $node crictl images -o json | ConvertFrom-Json).images.repoTags
+    $missing = @($AppImages.Keys | Where-Object { $tags -notcontains $_ })
+    if ($missing) { throw "Images missing on ${node}: $($missing -join ', ')" }
+}
+
+Step 'Argo CD'
+helm repo add argo https://argoproj.github.io/argo-helm --force-update | Out-Null
+Assert-Ok 'helm repo add'
+helm upgrade --install argocd argo/argo-cd --version $ArgoChartVersion `
+    --namespace argocd --create-namespace -f platform/argocd/values.yaml --wait --timeout 10m
+Assert-Ok 'helm upgrade argocd'
+
+Step 'Read-only deploy key, so Argo CD can read this private repo (the key stays outside git)'
+if (-not (Test-Path $KeyPath)) {
+    New-Item -ItemType Directory -Force (Split-Path $KeyPath) | Out-Null
+    ssh-keygen -q -t ed25519 -C 'argocd@dockyard-local' -N '""' -f $KeyPath
+    Assert-Ok 'ssh-keygen'
+    $publicKey = (Get-Content "$KeyPath.pub" -Raw).Trim()
+    gh api "repos/$RepoSlug/keys" -f "title=argocd (local k3d)" -f "key=$publicKey" -F read_only=true | Out-Null
+    Assert-Ok 'gh api (add deploy key)'
+}
+kubectl -n argocd create secret generic repo-dockyard --from-literal=type=git `
+    --from-literal=url=$RepoUrl --from-file=sshPrivateKey=$KeyPath --dry-run=client -o yaml |
+    kubectl apply -f - | Out-Null
+Assert-Ok 'repository secret'
+kubectl -n argocd label secret repo-dockyard argocd.argoproj.io/secret-type=repository --overwrite | Out-Null
+Assert-Ok 'label repository secret'
+
+Step 'Root application: from here on, Argo CD deploys whatever git says'
+kubectl apply -f gitops/root.yaml
+Assert-Ok 'kubectl apply root'
+
+Step 'Done'
+Write-Host 'Hello app : http://hello.localhost:8080'
+Write-Host 'Argo CD   : http://argocd.localhost:8080   (user: admin, password: .\scripts\argocd-password.ps1)'

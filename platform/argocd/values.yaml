@@ -1,0 +1,28 @@
+# Argo CD for local Dockyard development.
+# Chart argo/argo-cd 10.20.12 (Argo CD v3.6.6). Only the parts Dockyard uses are switched on.
+
+global:
+  # Argo CD's web UI: http://argocd.localhost:8080
+  domain: argocd.localhost
+
+configs:
+  params:
+    # The cluster only listens on this laptop, so the UI is served over plain HTTP through Traefik.
+    server.insecure: true
+  cm:
+    # How often Argo CD checks git for new commits (chart default: 120s plus up to 60s jitter).
+    timeout.reconciliation: 60s
+    timeout.reconciliation.jitter: 10s
+
+# Argo CD's own login provider. Not needed: single sign-on comes later, through Dockyard.
+dex:
+  enabled: false
+
+# Argo CD's notification controller. Not needed: Dockyard sends its own alerts.
+notifications:
+  enabled: false
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: traefik

@@ -1,0 +1,38 @@
+# Local Kubernetes cluster for Dockyard development (k3d runs k3s inside Docker).
+#   Create: k3d cluster create --config infra/k3d/cluster.yaml
+#   Delete: k3d cluster delete dockyard
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: dockyard
+
+# One control-plane node and one worker node, each a Docker container.
+servers: 1
+agents: 1
+
+# Pinned k3s (Kubernetes) version, so every rebuild gives the same cluster.
+image: rancher/k3s:v1.35.5-k3s1
+
+# The Kubernetes API listens on this machine only, never on the network.
+kubeAPI:
+  host: "127.0.0.1"
+  hostIP: "127.0.0.1"
+  hostPort: "6445"
+
+# Web traffic: http://<app>.localhost:8080 reaches the cluster's ingress (Traefik).
+# Bound to 127.0.0.1 so other devices on the network cannot reach the apps.
+ports:
+  - port: 127.0.0.1:8080:80
+    nodeFilters:
+      - loadbalancer
+  - port: 127.0.0.1:8443:443
+    nodeFilters:
+      - loadbalancer
+
+options:
+  k3d:
+    wait: true
+    timeout: "300s"
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true

@@ -26,8 +26,11 @@ Each release collects signed stamps (attestations) on its image digest.
 | Scanned | SBOM and vulnerability result; expires after 7 days, or earlier when a new critical CVE matches | preview, staging, production |
 | Tested | Smoke tests passed on staging | production |
 | Approved | A team maintainer approved the release | production |
+| Model | For services that ship ML models: each model file is signed, scanned for code that would run when it is loaded, and listed in an ML-BOM | every environment, for services that ship models |
 
-Rollouts to production are judged by a sequential statistical test that bounds how often a healthy release is rolled back.
+Stamps can be revoked. When a new critical CVE matches a release, a model is found to be malicious, or a signing key is compromised, Dockyard records the revocation, flags every affected release, and the cluster refuses new deployments of them.
+
+Every gate is a deterministic check that anyone can re-run and explain. Statistics appear in one place only: rollouts to production are judged by a sequential statistical test that bounds how often a healthy release is rolled back, because "is the new version worse, or is this noise?" is a genuinely uncertain question.
 
 ## Planned architecture
 
@@ -50,7 +53,8 @@ Rollouts to production are judged by a sequential statistical test that bounds h
 | 6 | Logs, metrics and alerts in the UI | planned |
 | 7 | Canary releases and the canary judge | planned |
 | 8 | Preview environments per pull request | planned |
-| 9 | Backups, disaster-recovery drill, sample app, end-to-end demo | planned |
+| 9 | Model stamp: signed and scanned ML models | planned |
+| 10 | Backups, disaster-recovery drill, sample helpdesk app with an ML model, end-to-end demo | planned |
 
 ## Not in scope for v1
 

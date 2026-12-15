@@ -29,7 +29,7 @@ spec:
               containerPort: 9898
           env:
             - name: PODINFO_UI_MESSAGE
-              value: "Hello from Dockyard, version 1"
+              value: "Hello from Dockyard, version 2"
           readinessProbe:   # send traffic only when this answers
             httpGet:
               path: /readyz

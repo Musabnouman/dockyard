@@ -1,0 +1,40 @@
+# Local working notes, kept out of the repository
+/CLAUDE.md
+/docs/HANDOFF.md
+
+# Secrets and local credentials: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+cosign.key
+kubeconfig
+*.kubeconfig
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node and the web UI
+node_modules/
+dist/
+
+# Terraform (the lock file stays committed)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
+
+# Editors and operating systems
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

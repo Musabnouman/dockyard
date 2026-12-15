@@ -2,7 +2,7 @@
 
 A self-hosted internal developer platform on Kubernetes. Every release is checked before it runs and watched after it runs.
 
-> **Status:** early development, Phase 0 (setup). The sections below describe the design. The roadmap table shows what actually works today.
+> **Status:** early development. Phases 0 and 1 work: a local cluster that deploys whatever git says. The sections below describe the full design; the roadmap table shows what actually works today.
 
 ## The problem
 
@@ -44,8 +44,8 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 
 | Phase | Goal | Status |
 |---|---|---|
-| 0 | Setup: tools, local cluster, registry access | in progress |
-| 1 | GitOps base: a change in git changes the cluster | planned |
+| 0 | Setup: tools, local cluster, registry access | done |
+| 1 | GitOps base: a change in git changes the cluster | done |
 | 2 | Control plane: sign-in, teams, roles | planned |
 | 3 | Build and deploy to staging, with rollback | planned |
 | 4 | Team isolation | planned |
@@ -55,6 +55,34 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 | 8 | Preview environments per pull request | planned |
 | 9 | Model stamp: signed and scanned ML models | planned |
 | 10 | Backups, disaster-recovery drill, sample helpdesk app with an ML model, end-to-end demo | planned |
+
+## Run it locally
+
+Tested on Windows 10 with Docker Desktop (WSL2 backend, 10 GB memory limit for WSL).
+
+Requirements: Docker Desktop, k3d 5.9, Helm 4, kubectl, the GitHub CLI (`gh`, logged in with admin rights on the repository for the one-time deploy key) and OpenSSH (`ssh-keygen`).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\dev-up.ps1
+```
+
+The script is safe to re-run. It:
+
+1. pulls every image by its pinned digest, once; later runs reuse Docker's cache;
+2. creates the cluster from `infra/k3d/cluster.yaml`;
+3. copies the application images into every node, so the cluster never downloads them;
+4. installs Argo CD with `platform/argocd/values.yaml`;
+5. on the first run, creates a read-only deploy key for this repository and gives Argo CD the private half (stored outside the repository);
+6. applies `gitops/root.yaml`. From then on, Argo CD deploys whatever is in `gitops/` on `main`.
+
+Then open:
+
+- the hello app: http://hello.localhost:8080
+- Argo CD: http://argocd.localhost:8080 (user `admin`, password from `scripts\argocd-password.ps1`)
+
+Pause the cluster to free memory with `k3d cluster stop dockyard` and resume it with `k3d cluster start dockyard`. Delete it with `scripts\dev-down.ps1`.
+
+Measured on this setup: a change pushed to `gitops/` reached the running app in 71 seconds with no manual command, and a manual change made in the cluster was reverted by Argo CD in about 2 seconds.
 
 ## Not in scope for v1
 

@@ -12,6 +12,9 @@ dependencies = [
     "sqlalchemy",
     "alembic",
     "psycopg[binary]",
+    "joserfc",       # verifies the signed ID tokens Dex issues
+    "httpx2",        # server-to-server calls to Dex (token exchange, signing keys)
+    "itsdangerous",  # signs the session cookie
 ]
 
 [project.optional-dependencies]

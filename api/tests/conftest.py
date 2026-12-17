@@ -23,6 +23,8 @@ from dockyard_api.main import create_app
 
 API_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(API_DIR / ".env")
+# The app refuses to start without a session key; tests get a throwaway one.
+os.environ.setdefault("DOCKYARD_SESSION_SECRET", "test-only-session-secret-0123456789abcdef")
 
 
 def alembic_config(connection) -> Config:

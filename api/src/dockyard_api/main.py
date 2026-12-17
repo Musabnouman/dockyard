@@ -1,15 +1,38 @@
-"""Builds the FastAPI application. Uvicorn (the web server) imports `app` from here."""
+"""Builds the FastAPI application.
+
+Run with: uvicorn dockyard_api.main:create_app --factory
+(a factory, so importing this module never reads settings or opens connections)
+"""
 
 from fastapi import FastAPI
+from starlette.middleware.sessions import SessionMiddleware
 
-from dockyard_api import __version__
-from dockyard_api.routes import health
+from dockyard_api import __version__, auth
+from dockyard_api.config import get_settings
+from dockyard_api.routes import health, me
+
+SESSION_COOKIE = "dockyard_session"
+MIN_SESSION_SECRET_LENGTH = 32
 
 
 def create_app() -> FastAPI:
+    settings = get_settings()
+    secret = settings.session_secret.get_secret_value()
+    if len(secret) < MIN_SESSION_SECRET_LENGTH:
+        # Refuse to start rather than sign session cookies with an empty or guessable key.
+        raise RuntimeError(
+            f"DOCKYARD_SESSION_SECRET must be set to at least {MIN_SESSION_SECRET_LENGTH} characters"
+        )
     app = FastAPI(title="Dockyard API", version=__version__)
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=secret,
+        session_cookie=SESSION_COOKIE,
+        max_age=settings.session_max_age_seconds,  # also enforced when the cookie is read back
+        same_site="lax",  # not sent on cross-site POSTs: blocks cross-site request forgery
+        https_only=settings.cookie_secure,
+    )
     app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(me.router)
     return app
-
-
-app = create_app()

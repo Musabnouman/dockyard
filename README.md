@@ -46,7 +46,7 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 |---|---|---|
 | 0 | Setup: tools, local cluster, registry access | done |
 | 1 | GitOps base: a change in git changes the cluster | done |
-| 2 | Control plane: sign-in, teams, roles | planned |
+| 2 | Control plane: sign-in, teams, roles | in progress: API, database and team model done |
 | 3 | Build and deploy to staging, with rollback | planned |
 | 4 | Team isolation | planned |
 | 5 | Release passport enforced at admission | planned |
@@ -83,6 +83,29 @@ Then open:
 Pause the cluster to free memory with `k3d cluster stop dockyard` and resume it with `k3d cluster start dockyard`. Delete it with `scripts\dev-down.ps1`.
 
 Measured on this setup: a change pushed to `gitops/` reached the running app in 71 seconds with no manual command, and a manual change made in the cluster was reverted by Argo CD in about 2 seconds.
+
+## Develop the API
+
+The control plane API lives in `api/` (Python 3.12, FastAPI, SQLAlchemy, Alembic, PostgreSQL 18).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\dev-db.ps1   # PostgreSQL on 127.0.0.1:15432; writes api\.env
+cd api
+uv venv .venv --python 3.12
+uv pip sync --require-hashes requirements-dev.txt
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\uvicorn.exe dockyard_api.main:app --app-dir src   # http://127.0.0.1:8000/readyz
+```
+
+Dependencies are listed in `pyproject.toml` and pinned, with hashes, in `requirements.txt` and `requirements-dev.txt`. After changing `pyproject.toml`, regenerate both:
+
+```powershell
+uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 -o requirements.txt
+uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 --extra dev -o requirements-dev.txt
+```
+
+The tests run against the real PostgreSQL test database, built by the same migrations production uses, and treat every warning as an error.
 
 ## Not in scope for v1
 

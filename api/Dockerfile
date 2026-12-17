@@ -20,6 +20,9 @@ RUN python -m venv /venv \
 FROM base AS runtime
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin dockyard
 COPY --from=deps /venv /venv
+# Migrations ship in the image, so the cluster can run "alembic upgrade head" with the same build.
+COPY alembic.ini /app/alembic.ini
+COPY migrations /app/migrations
 COPY src /app/src
 ENV PATH="/venv/bin:$PATH" \
     PYTHONPATH=/app/src

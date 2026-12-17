@@ -1,0 +1,28 @@
+# What the Dockyard API needs. Exact versions (with hashes) live in requirements*.txt,
+# generated from this file with: uv pip compile (see api/README section in the main README).
+[project]
+name = "dockyard-api"
+version = "0.1.0"
+description = "Dockyard control plane API"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "pydantic-settings",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "httpx2",  # test client transport; Starlette 1.x deprecates plain httpx (checked: github.com/pydantic/httpx2)
+    "ruff",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+filterwarnings = ["error"]  # a warning today is a breaking change tomorrow: fail the tests on it
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

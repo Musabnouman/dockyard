@@ -1,0 +1,7 @@
+# Keep the build context small and the image free of local and test files.
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+tests
+requirements-dev.txt

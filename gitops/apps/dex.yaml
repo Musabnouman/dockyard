@@ -1,0 +1,21 @@
+# Deploys Dex, the local sign-in service (OpenID Connect provider), from gitops/workloads/dex.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dex
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:Musabnouman/dockyard.git
+    targetRevision: main
+    path: gitops/workloads/dex
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dex
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

@@ -26,6 +26,8 @@ $AppImages = [ordered]@{    # copied into the cluster for the pods, so the clust
     'quay.io/argoproj/argocd:v3.6.6'                       = 'sha256:f9e5538c04b2939ba54b4b880af4eeefd5cd8a87b4c64c8eb7bafb2e7fa057dc'
     'ecr-public.aws.com/docker/library/redis:8.6.4-alpine' = 'sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763'
     'ghcr.io/stefanprodan/podinfo:7.0.0'                   = 'sha256:c65807f0db417acb213e4e982c1be730f93a58f34a06ff5115c81b0fc0fa8ddf'
+    # Same digest as ghcr.io/dexidp/dex:v2.46.1; Docker Hub's copy was reachable when GitHub's was not.
+    'dexidp/dex:v2.46.1'                                   = 'sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab'
 }
 
 function Step([string]$Message) { Write-Host "==> $Message" -ForegroundColor Cyan }
@@ -33,6 +35,28 @@ function Step([string]$Message) { Write-Host "==> $Message" -ForegroundColor Cya
 # Programs like docker, k3d and helm report failure through an exit code, not an exception.
 function Assert-Ok([string]$What) {
     if ($LASTEXITCODE -ne 0) { throw "$What failed (exit code $LASTEXITCODE)" }
+}
+
+# Inside the cluster, Docker Hub images carry their full name: "dexidp/dex" is "docker.io/dexidp/dex".
+function Get-FullImageName([string]$Name) {
+    $first = $Name.Split('/')[0]
+    if ($Name.Contains('/') -and ($first.Contains('.') -or $first.Contains(':'))) { return $Name }
+    if (-not $Name.Contains('/')) { return "docker.io/library/$Name" }
+    return "docker.io/$Name"
+}
+
+# A random secret of letters and digits, from the operating system's secure random generator.
+function New-RandomSecret {
+    $bytes = New-Object byte[] 48
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    [Convert]::ToBase64String($bytes) -replace '[^A-Za-z0-9]', ''
+}
+
+# Sets NAME=value in a .env file, replacing an existing line for NAME.
+function Set-EnvLine([string]$Path, [string]$Name, [string]$Value) {
+    $lines = @(if (Test-Path $Path) { Get-Content $Path | Where-Object { $_ -notmatch "^$Name=" } })
+    $lines += "$Name=$Value"
+    $lines | Set-Content -Encoding ascii $Path
 }
 
 # Makes sure Docker has the image with exactly this digest under this name.
@@ -82,7 +106,7 @@ Remove-Item $tar
 # Trust the result, not the exit code: every node must now list every app image.
 foreach ($node in $nodes) {
     $tags    = (docker exec $node crictl images -o json | ConvertFrom-Json).images.repoTags
-    $missing = @($AppImages.Keys | Where-Object { $tags -notcontains $_ })
+    $missing = @($AppImages.Keys | Where-Object { $tags -notcontains (Get-FullImageName $_) })
     if ($missing) { throw "Images missing on ${node}: $($missing -join ', ')" }
 }
 
@@ -108,6 +132,24 @@ kubectl -n argocd create secret generic repo-dockyard --from-literal=type=git `
 Assert-Ok 'repository secret'
 kubectl -n argocd label secret repo-dockyard argocd.argoproj.io/secret-type=repository --overwrite | Out-Null
 Assert-Ok 'label repository secret'
+
+Step 'Sign-in secrets: generated once per laptop, kept outside git'
+# The client secret is shared by Dex (in the cluster) and the API (on this laptop).
+$clientSecretFile = Join-Path $HOME '.dockyard\oidc-client-secret'
+if (-not (Test-Path $clientSecretFile)) {
+    New-Item -ItemType Directory -Force (Split-Path $clientSecretFile) | Out-Null
+    New-RandomSecret | Set-Content -NoNewline -Encoding ascii $clientSecretFile
+}
+$clientSecret = (Get-Content -Raw $clientSecretFile).Trim()
+kubectl create namespace dex --dry-run=client -o yaml | kubectl apply -f - | Out-Null
+Assert-Ok 'namespace dex'
+kubectl -n dex create secret generic dex-client --from-literal=client-secret=$clientSecret `
+    --dry-run=client -o yaml | kubectl apply -f - | Out-Null
+Assert-Ok 'secret dex-client'
+Set-EnvLine 'api/.env' 'DOCKYARD_OIDC_CLIENT_SECRET' $clientSecret
+if (-not (Select-String -Path 'api/.env' -Pattern '^DOCKYARD_SESSION_SECRET=' -Quiet)) {
+    Set-EnvLine 'api/.env' 'DOCKYARD_SESSION_SECRET' (New-RandomSecret)
+}
 
 Step 'Root application: from here on, Argo CD deploys whatever git says'
 kubectl apply -f gitops/root.yaml

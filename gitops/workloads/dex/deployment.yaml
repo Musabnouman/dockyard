@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dex
+  namespace: dex
+  labels:
+    app.kubernetes.io/name: dex
+spec:
+  replicas: 1  # in-memory storage: a second copy would not share sign-in sessions
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dex
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dex
+      annotations:
+        # Kubernetes does not restart pods when a ConfigMap changes; bump this after editing config.yaml.
+        dockyard/config-version: "1"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001   # to be confirmed against the image (docker run --entrypoint id)
+        runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: dex
+          image: dexidp/dex:v2.46.1  # same digest as ghcr.io/dexidp/dex:v2.46.1 (sha256:65b72ca0...)
+          command: ["dex", "serve", "/etc/dex/config.yaml"]
+          env:
+            - name: DOCKYARD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: dex-client
+                  key: client-secret
+          ports:
+            - name: http
+              containerPort: 5556
+            - name: telemetry
+              containerPort: 5558
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: telemetry
+          livenessProbe:
+            httpGet:
+              path: /healthz/live
+              port: telemetry
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/dex
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: dex-config

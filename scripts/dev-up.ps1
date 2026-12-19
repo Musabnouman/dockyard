@@ -119,8 +119,9 @@ foreach ($node in $nodes) {
     $byNode[$node] = @((docker exec $node crictl images -o json | ConvertFrom-Json).images.repoTags |
         Where-Object { $_ -like 'docker.io/rancher/*' })
 }
-# Best effort: k3s deletes an image's compressed layers after unpacking them, so some images
-# can run but can never be exported again. Those are reported, not fatal.
+# Best effort: some images run on a node but cannot be exported from it, because part of their
+# stored content is missing there (seen with metrics-server; the cause is NOT containerd's
+# discard_unpacked_layers, which is false in this cluster). Those are reported, not fatal.
 # Lasting fix (planned): pin the system images by digest in Docker's cache, like $AppImages.
 $allSystemImages = @($byNode.Values | ForEach-Object { $_ } | Sort-Object -Unique)
 $notShareable = @()
@@ -146,7 +147,7 @@ foreach ($target in $nodes) {
 }
 if (Test-Path $shareTar) { Remove-Item $shareTar }
 foreach ($image in $notShareable) {
-    Write-Warning "Could not copy $image to the other node: its layers were discarded after unpacking. A pod moved there will need the internet."
+    Write-Warning "Could not copy $image to the other node: part of its stored content is missing on the source node. A pod moved there will need the internet."
 }
 
 Step 'Argo CD'

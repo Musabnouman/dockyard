@@ -46,7 +46,7 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 |---|---|---|
 | 0 | Setup: tools, local cluster, registry access | done |
 | 1 | GitOps base: a change in git changes the cluster | done |
-| 2 | Control plane: sign-in, teams, roles | in progress: API, database and team model done |
+| 2 | Control plane: sign-in, teams, roles | in progress: API, database, team model and sign-in done |
 | 3 | Build and deploy to staging, with rollback | planned |
 | 4 | Team isolation | planned |
 | 5 | Release passport enforced at admission | planned |
@@ -95,7 +95,30 @@ uv venv .venv --python 3.12
 uv pip sync --require-hashes requirements-dev.txt
 .\.venv\Scripts\alembic.exe upgrade head
 .\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\uvicorn.exe dockyard_api.main:app --app-dir src   # http://127.0.0.1:8000/readyz
+.\.venv\Scripts\uvicorn.exe dockyard_api.main:create_app --factory --app-dir src   # http://127.0.0.1:8000/readyz
+```
+
+The API refuses to start without `DOCKYARD_SESSION_SECRET` (at least 32 characters). `scripts\dev-up.ps1` writes it, and the sign-in client secret, into `api\.env`, so run that first.
+
+### Try signing in
+
+Sign-in uses OpenID Connect. Locally, the provider is [Dex](https://dexidp.io), deployed by Argo CD from `gitops/workloads/dex`; in a company it would be their own login (GitHub, Google, Azure AD, LDAP) and Dockyard would not change.
+
+```powershell
+cd api
+$env:PYTHONPATH = 'src'
+.\.venv\Scripts\python.exe -m dockyard_api.seed   # demo teams and invited people
+.\.venv\Scripts\uvicorn.exe dockyard_api.main:create_app --factory --app-dir src
+```
+
+Open http://127.0.0.1:8000/auth/login and sign in as `alice@example.com` with the password `dockyard-demo` (local demo only). You land on `/api/me`, which lists Alice's team and nothing else. `dave@example.com` belongs to two teams. `eve@example.com` has a Dex account but was never invited, so Dockyard refuses her.
+
+The browser never holds a token: the API exchanges the one-time code with Dex itself (authorization code flow with PKCE), verifies the ID token, and gives the browser only a signed, HttpOnly session cookie.
+
+The end-to-end test does the same with a scripted browser:
+
+```powershell
+$env:DOCKYARD_E2E = '1'; .\.venv\Scripts\python.exe -m pytest tests/e2e
 ```
 
 Dependencies are listed in `pyproject.toml` and pinned, with hashes, in `requirements.txt` and `requirements-dev.txt`. After changing `pyproject.toml`, regenerate both:

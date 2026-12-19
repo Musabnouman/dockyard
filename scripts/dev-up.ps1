@@ -110,9 +110,52 @@ foreach ($node in $nodes) {
     if ($missing) { throw "Images missing on ${node}: $($missing -join ', ')" }
 }
 
+Step "Share Kubernetes' own images across nodes, so a restart works without internet"
+# k3s downloads its system images (CoreDNS, Traefik, ...) only onto the node that first runs
+# each pod. After a restart a pod can land on the other node, which then needs the internet.
+$shareTar = Join-Path $env:TEMP 'dockyard-system-image.tar'
+$byNode = @{}
+foreach ($node in $nodes) {
+    $byNode[$node] = @((docker exec $node crictl images -o json | ConvertFrom-Json).images.repoTags |
+        Where-Object { $_ -like 'docker.io/rancher/*' })
+}
+# Best effort: k3s deletes an image's compressed layers after unpacking them, so some images
+# can run but can never be exported again. Those are reported, not fatal.
+# Lasting fix (planned): pin the system images by digest in Docker's cache, like $AppImages.
+$allSystemImages = @($byNode.Values | ForEach-Object { $_ } | Sort-Object -Unique)
+$notShareable = @()
+foreach ($target in $nodes) {
+    foreach ($image in @($allSystemImages | Where-Object { $byNode[$target] -notcontains $_ })) {
+        $source = @($nodes | Where-Object { $byNode[$_] -contains $image })[0]
+        # No "2>$null" here: in Windows PowerShell 5.1, redirecting a program's error output
+        # under $ErrorActionPreference = 'Stop' turns its error message into a crash.
+        docker exec $source ctr -n k8s.io images export --platform linux/amd64 /tmp/share.tar $image
+        if ($LASTEXITCODE -ne 0) {
+            $notShareable += "$image (on $source only)"
+            docker exec $source rm -f /tmp/share.tar
+            continue
+        }
+        docker cp "${source}:/tmp/share.tar" $shareTar
+        docker cp $shareTar "${target}:/tmp/share.tar"
+        docker exec $target ctr -n k8s.io images import /tmp/share.tar | Out-Null
+        Assert-Ok "import $image on $target"
+        docker exec $source rm -f /tmp/share.tar
+        docker exec $target rm -f /tmp/share.tar
+        Write-Host "    copied $image from $source to $target"
+    }
+}
+if (Test-Path $shareTar) { Remove-Item $shareTar }
+foreach ($image in $notShareable) {
+    Write-Warning "Could not copy $image to the other node: its layers were discarded after unpacking. A pod moved there will need the internet."
+}
+
 Step 'Argo CD'
-helm repo add argo https://argoproj.github.io/argo-helm --force-update | Out-Null
-Assert-Ok 'helm repo add'
+# Add the chart repository only once. Helm then installs from its local cache, so re-running
+# this script does not need the internet just to re-download the repository's index.
+if (-not (@(helm repo list -o json 2>$null | ConvertFrom-Json) | Where-Object { $_.name -eq 'argo' })) {
+    helm repo add argo https://argoproj.github.io/argo-helm | Out-Null
+    Assert-Ok 'helm repo add'
+}
 helm upgrade --install argocd argo/argo-cd --version $ArgoChartVersion `
     --namespace argocd --create-namespace -f platform/argocd/values.yaml --wait --timeout 10m
 Assert-Ok 'helm upgrade argocd'

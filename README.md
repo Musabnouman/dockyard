@@ -46,7 +46,7 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 |---|---|---|
 | 0 | Setup: tools, local cluster, registry access | done |
 | 1 | GitOps base: a change in git changes the cluster | done |
-| 2 | Control plane: sign-in, teams, roles | in progress: API, database, team model and sign-in done |
+| 2 | Control plane: sign-in, teams, roles | in progress: API, database, sign-in, teams and permissions done; web UI next |
 | 3 | Build and deploy to staging, with rollback | planned |
 | 4 | Team isolation | planned |
 | 5 | Release passport enforced at admission | planned |
@@ -129,6 +129,21 @@ uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.1
 ```
 
 The tests run against the real PostgreSQL test database, built by the same migrations production uses, and treat every warning as an error.
+
+### Who can do what
+
+| | Not signed in | Not in the team | Viewer | Developer | Maintainer | Platform admin |
+|---|---|---|---|---|---|---|
+| See a team and its members | 401 | 404 | yes | yes | yes | yes |
+| Add, change or remove members | 401 | 404 | 403 | 403 | yes | yes |
+| Create a team | 401 | 403 | 403 | 403 | 403 | yes |
+
+- **404 means "not found", on purpose.** Someone outside a team gets the same answer for a real team as for an invented one, so names cannot be guessed.
+- **The check is attached to the router, not to each endpoint.** Everything under `/api/teams/{slug}` passes through `access.py`. A test finds every team endpoint by itself and attacks it as an outsider, so a new one cannot be forgotten.
+- **Changes are accepted only from Dockyard's own pages** (`origin.py`). Apps hosted by Dockyard often share its domain, and browsers treat those as the same site, so the cookie setting alone would not stop them.
+- **One spelling per email address.** Addresses are stored in lowercase ASCII, enforced by the database.
+
+`api/tests/test_teams.py` holds the same table and runs every cell.
 
 ## Not in scope for v1
 

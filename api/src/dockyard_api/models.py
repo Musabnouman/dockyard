@@ -30,14 +30,38 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
+# Team slugs become part of Kubernetes namespace names (e.g. "payments-staging").
+SLUG_PATTERN = "^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+
+
 class Role(enum.StrEnum):
+    """What a person may do in one team, from least to most powerful (the order matters)."""
+
     VIEWER = "viewer"  # can look at the team's services
     DEVELOPER = "developer"  # can also deploy to preview and staging
-    MAINTAINER = "maintainer"  # can also approve production releases
+    MAINTAINER = "maintainer"  # can also approve production releases and manage members
+
+    def at_least(self, minimum: "Role") -> bool:
+        ranking = list(Role)
+        return ranking.index(self) >= ranking.index(minimum)
+
+    def _no_text_order(self, other: object) -> bool:
+        raise TypeError("compare roles with at_least(): as text, 'viewer' ranks above 'maintainer'")
+
+    # Roles are text, so < and >= would silently compare them alphabetically. Forbid it.
+    __lt__ = __le__ = __gt__ = __ge__ = _no_text_order
 
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        # One spelling per address. Otherwise "Alice@x.com" and "alice@x.com" are two people, and
+        # lookalike letters (the Kelvin sign lowercases to a plain "k") can match someone else.
+        CheckConstraint(
+            "email = lower(email) AND octet_length(email) = char_length(email)",
+            name="email_is_lowercase_ascii",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     # The identity provider's permanent id for this person (the "sub" claim). Empty until
@@ -56,9 +80,8 @@ class User(Base):
 class Team(Base):
     __tablename__ = "teams"
     __table_args__ = (
-        # The slug becomes part of Kubernetes namespace names (e.g. "payments-staging"), so the
-        # database itself refuses anything that is not lowercase letters, digits and dashes.
-        CheckConstraint("slug ~ '^[a-z][a-z0-9-]{1,38}[a-z0-9]$'", name="slug_is_dns_safe"),
+        # The database itself refuses names Kubernetes could not use.
+        CheckConstraint(f"slug ~ '{SLUG_PATTERN}'", name="slug_is_dns_safe"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

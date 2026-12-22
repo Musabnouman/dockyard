@@ -29,7 +29,9 @@ def fake_provider(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         auth,
         "get_provider",
-        lambda: auth.Provider("http://idp.test/auth", "http://idp.test/token", "http://idp.test/keys"),
+        lambda: auth.Provider(
+            "http://idp.test/auth", "http://idp.test/token", "http://idp.test/keys"
+        ),
     )
     monkeypatch.setattr(auth, "get_signing_keys", lambda refresh=False: KeySet([PROVIDER_KEY]))
 
@@ -139,8 +141,15 @@ def test_first_sign_in_links_the_invited_email(db: Session):
 
 
 def test_the_email_match_ignores_case(db: Session):
-    alice = invite(db, "Alice@Example.com")
-    assert auth.link_user(db, verify(id_token())) is alice
+    alice = invite(db, "alice@example.com")
+    assert auth.link_user(db, verify(id_token(email="Alice@Example.COM"))) is alice
+
+
+def test_a_lookalike_letter_does_not_match_someone_elses_invitation(db: Session):
+    """The Kelvin sign looks like a K and Python lowercases it to a plain "k"."""
+    invite(db, "mike@example.com")
+    with pytest.raises(auth.SignInRefused, match="characters"):
+        auth.link_user(db, verify(id_token(email="mi\u212ae@example.com", sub="subject-attacker")))
 
 
 def test_a_returning_person_is_found_by_subject_even_after_an_email_change(db: Session):

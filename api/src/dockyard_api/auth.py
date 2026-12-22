@@ -23,7 +23,7 @@ from fastapi.responses import RedirectResponse, Response
 from joserfc import jwt
 from joserfc.errors import InvalidKeyIdError, JoseError
 from joserfc.jwk import KeySet
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from dockyard_api.config import Settings, get_settings
@@ -128,8 +128,11 @@ def link_user(db: Session, claims: dict[str, Any]) -> User:
         return user  # a returning person, recognised by the provider's permanent id
     if claims.get("email_verified") is not True:
         raise SignInRefused("the identity provider has not verified this email address")
-    email = str(claims.get("email", "")).lower()
-    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    email = str(claims.get("email", ""))
+    if not email.isascii():
+        # Checked before lower(): some lookalike letters lowercase to plain ones.
+        raise SignInRefused("this email address contains characters Dockyard does not accept")
+    user = db.scalar(select(User).where(User.email == email.lower()))
     if user is None:
         raise SignInRefused("this email address has not been invited to Dockyard")
     if user.subject is not None:
@@ -213,7 +216,9 @@ def callback(
         or not hmac.compare_digest(state, pending["state"])  # constant-time comparison
         or time.time() - pending["started"] > LOGIN_WINDOW_SECONDS
     ):
-        raise HTTPException(status_code=400, detail="invalid or expired sign-in; please start again")
+        raise HTTPException(
+            status_code=400, detail="invalid or expired sign-in; please start again"
+        )
     try:
         tokens = exchange_code(code, pending["verifier"], settings)
         claims = verify_id_token(str(tokens.get("id_token", "")), pending["nonce"], settings)

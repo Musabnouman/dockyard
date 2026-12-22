@@ -39,6 +39,14 @@ def test_emails_are_unique(db: Session):
         add_user(db, "alice@example.com")
 
 
+@pytest.mark.parametrize(
+    "email", ["Alice@example.com", "mi\u212ae@example.com", "z\u00fc@example.com"]
+)
+def test_the_database_accepts_one_spelling_per_email(db: Session, email: str):
+    with pytest.raises(IntegrityError):
+        add_user(db, email)
+
+
 def test_a_user_can_belong_to_several_teams_with_different_roles(db: Session):
     dave = add_user(db, "dave@example.com")
     payments, search = add_team(db, "payments"), add_team(db, "search")

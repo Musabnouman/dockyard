@@ -9,7 +9,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from dockyard_api import __version__, auth
 from dockyard_api.config import get_settings
-from dockyard_api.routes import health, me
+from dockyard_api.origin import OriginCheck
+from dockyard_api.routes import health, me, teams
 
 SESSION_COOKIE = "dockyard_session"
 MIN_SESSION_SECRET_LENGTH = 32
@@ -29,10 +30,13 @@ def create_app() -> FastAPI:
         secret_key=secret,
         session_cookie=SESSION_COOKIE,
         max_age=settings.session_max_age_seconds,  # also enforced when the cookie is read back
-        same_site="lax",  # not sent on cross-site POSTs: blocks cross-site request forgery
+        same_site="lax",  # not sent on cross-site POSTs; OriginCheck covers sibling sites
         https_only=settings.cookie_secure,
     )
+    app.add_middleware(OriginCheck, public_url=settings.public_url)
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(me.router)
+    app.include_router(teams.router)
+    app.include_router(teams.team_router)
     return app

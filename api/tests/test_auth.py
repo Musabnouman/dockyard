@@ -5,9 +5,11 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import time
 from urllib.parse import parse_qs, urlparse
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from joserfc import jwt
@@ -199,6 +201,15 @@ def sign_in(client: TestClient, monkeypatch: pytest.MonkeyPatch, **claims):
     return response, params, sent
 
 
+def problem(response) -> str:
+    """The code a failed sign-in sends the browser back to the sign-in page with."""
+    assert response.status_code == 303
+    location = urlparse(response.headers["location"])
+    assert (location.scheme, location.netloc, location.path) == ("", "", "/sign-in")
+    [code] = parse_qs(location.query)["problem"]
+    return code
+
+
 def add_teams(db: Session) -> None:
     alice = invite(db, "alice@example.com")
     bob = invite(db, "bob@example.com", subject="subject-bob")
@@ -243,18 +254,19 @@ def test_a_full_sign_in_shows_only_my_own_teams(
 def test_a_callback_with_the_wrong_state_is_refused_before_any_exchange(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ):
-    start_sign_in(client)
-
     def must_not_be_called(*args):
         raise AssertionError("the code was exchanged although the state was wrong")
 
     monkeypatch.setattr(auth, "exchange_code", must_not_be_called)
-    response = client.get("/auth/callback?code=x&state=forged-state", follow_redirects=False)
-    assert response.status_code == 400
+    for forged in ("forged-state", "%C3%A9"):  # the second is not plain ASCII
+        start_sign_in(client)
+        response = client.get(f"/auth/callback?code=x&state={forged}", follow_redirects=False)
+        assert problem(response) == "expired"
 
 
 def test_a_callback_without_a_started_sign_in_is_refused(client: TestClient):
-    assert client.get("/auth/callback?code=x&state=y").status_code == 400
+    response = client.get("/auth/callback?code=x&state=y", follow_redirects=False)
+    assert problem(response) == "expired"
 
 
 def test_a_callback_cannot_be_replayed(
@@ -266,7 +278,7 @@ def test_a_callback_cannot_be_replayed(
     replay = client.get(
         f"/auth/callback?code=one-time-code&state={params['state']}", follow_redirects=False
     )
-    assert replay.status_code == 400
+    assert problem(replay) == "expired"
 
 
 def test_a_failed_callback_cannot_be_retried_with_the_same_state(
@@ -275,11 +287,11 @@ def test_a_failed_callback_cannot_be_retried_with_the_same_state(
     """Each sign-in attempt is single-use, even when it fails halfway."""
     add_teams(db)
     response, params, _ = sign_in(client, monkeypatch, email="eve@example.com", sub="subject-eve")
-    assert response.status_code == 403
+    assert problem(response) == "not-invited"
     retry = client.get(
         f"/auth/callback?code=another-code&state={params['state']}", follow_redirects=False
     )
-    assert retry.status_code == 400
+    assert problem(retry) == "expired"
 
 
 def test_an_expired_sign_in_attempt_is_refused(
@@ -288,16 +300,69 @@ def test_an_expired_sign_in_attempt_is_refused(
     add_teams(db)
     monkeypatch.setattr(auth, "LOGIN_WINDOW_SECONDS", -1)  # every attempt is already too old
     response, _, _ = sign_in(client, monkeypatch)
-    assert response.status_code == 400
+    assert problem(response) == "expired"
 
 
 def test_an_uninvited_person_is_refused_and_stays_signed_out(
-    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ):
     add_teams(db)
     response, _, _ = sign_in(client, monkeypatch, email="eve@example.com", sub="subject-eve")
-    assert response.status_code == 403
+    assert problem(response) == "not-invited"
     assert client.get("/api/me").status_code == 401
+    # The platform team can see who was refused; the address bar does not say it.
+    assert "eve@example.com" in caplog.text
+    assert "eve" not in response.headers["location"]
+
+
+def test_a_token_that_fails_a_check_sends_the_browser_back(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+):
+    add_teams(db)
+    response, _, _ = sign_in(client, monkeypatch, iss="http://attacker.test")
+    assert problem(response) == "refused"
+    assert client.get("/api/me").status_code == 401
+
+
+@pytest.mark.parametrize(
+    "reported, shown",
+    [("access_denied", "cancelled"), ("server_error", "refused"), ("//evil.test/x", "refused")],
+)
+def test_an_error_from_the_provider_never_reaches_the_address_bar(
+    client: TestClient, reported: str, shown: str
+):
+    response = client.get("/auth/callback", params={"error": reported}, follow_redirects=False)
+    assert problem(response) == shown
+
+
+def test_a_provider_that_is_down_is_reported_as_such(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    def down(*args, **kwargs):
+        raise httpx2.ConnectError("connection refused")
+
+    params, _ = start_sign_in(client)
+    monkeypatch.setattr(auth, "exchange_code", down)
+    response = client.get(f"/auth/callback?code=x&state={params['state']}", follow_redirects=False)
+    assert problem(response) == "unavailable"
+
+    monkeypatch.setattr(auth, "get_provider", down)
+    assert problem(client.get("/auth/login", follow_redirects=False)) == "unavailable"
+    errors = [record for record in caplog.records if record.levelno == logging.ERROR]
+    assert len(errors) == 2
+
+
+def test_localhost_continues_under_the_name_the_provider_sends_people_back_to(client: TestClient):
+    """Cookies for "localhost" and "127.0.0.1" are separate, so a sign-in started under one name
+    and finished under the other would always look expired."""
+    response = client.get("http://localhost:8000/auth/login", follow_redirects=False)
+    assert response.headers["location"] == "http://127.0.0.1:8000/auth/login"
+    assert "set-cookie" not in response.headers
+    same = client.get("http://127.0.0.1:8000/auth/login", follow_redirects=False)
+    assert same.headers["location"].startswith("http://idp.test/auth?")
 
 
 def test_logout_ends_the_session(client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch):

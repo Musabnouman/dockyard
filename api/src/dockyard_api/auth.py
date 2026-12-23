@@ -9,13 +9,14 @@ tests/test_auth.py attacks every one of them.
 import base64
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 import uuid
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Annotated, Any
-from urllib.parse import urlencode
+from typing import Annotated, Any, Literal
+from urllib.parse import urlencode, urlsplit
 
 import httpx2
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -35,14 +36,29 @@ ALLOWED_ALGORITHMS = ["RS256"]  # never "none", never HMAC: blocks the algorithm
 CLOCK_SKEW_SECONDS = 60  # tolerate one minute of difference between our clock and the provider's
 LOGIN_WINDOW_SECONDS = 600  # a sign-in must finish within 10 minutes of starting
 SCOPES = "openid email profile"
+LOOPBACK = {"localhost", "127.0.0.1", "::1"}  # different names for "this computer"
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["auth"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 DbDep = Annotated[Session, Depends(get_db)]
 
 
+# What the sign-in page is told. The page turns each code into a sentence. Sending the sentence
+# itself would let anyone put words in Dockyard's mouth by sharing a crafted link.
+Problem = Literal["cancelled", "expired", "not-invited", "unavailable", "refused"]
+
+
 class SignInRefused(Exception):
-    """The sign-in cannot be trusted, or the person is not allowed into Dockyard."""
+    """The sign-in cannot be trusted, or the person is not allowed into Dockyard.
+
+    The reason goes to the server's log, the short code to the browser.
+    """
+
+    def __init__(self, reason: str, problem: Problem = "refused") -> None:
+        super().__init__(reason)
+        self.problem = problem
 
 
 @dataclass(frozen=True)
@@ -134,7 +150,7 @@ def link_user(db: Session, claims: dict[str, Any]) -> User:
         raise SignInRefused("this email address contains characters Dockyard does not accept")
     user = db.scalar(select(User).where(User.email == email.lower()))
     if user is None:
-        raise SignInRefused("this email address has not been invited to Dockyard")
+        raise SignInRefused(f"{email!r} has not been invited to Dockyard", "not-invited")
     if user.subject is not None:
         raise SignInRefused("this email address is already linked to a different sign-in")
     user.subject = claims["sub"]  # first sign-in: tie the invitation to this identity for good
@@ -152,9 +168,23 @@ def _callback_url(settings: Settings) -> str:
     return settings.public_url.rstrip("/") + "/auth/callback"
 
 
+def _back_to_sign_in(problem: Problem) -> RedirectResponse:
+    return RedirectResponse(f"/sign-in?problem={problem}", status_code=303)
+
+
 @router.get("/auth/login")
 def login(request: Request, settings: SettingsDep) -> RedirectResponse:
     """Start a sign-in: remember three secrets in the session, send the browser to the provider."""
+    here, public = request.url.hostname, urlsplit(settings.public_url).hostname
+    if here != public and {here, public} <= LOOPBACK:
+        # Opened as "localhost" while the provider sends people back to "127.0.0.1". Browsers
+        # keep separate cookies for the two, so continue under the name that will come back.
+        return RedirectResponse(settings.public_url.rstrip("/") + "/auth/login", 302)
+    try:
+        provider = get_provider()
+    except httpx2.HTTPError as error:
+        logger.error("the identity provider does not answer: %s", error)
+        return _back_to_sign_in("unavailable")
     state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
     request.session.clear()  # a sign-in always starts from an empty session
     request.session["pending"] = {
@@ -175,7 +205,7 @@ def login(request: Request, settings: SettingsDep) -> RedirectResponse:
             "code_challenge_method": "S256",
         }
     )
-    return RedirectResponse(f"{get_provider().authorization_endpoint}?{query}", status_code=302)
+    return RedirectResponse(f"{provider.authorization_endpoint}?{query}", status_code=302)
 
 
 def exchange_code(code: str, verifier: str, settings: Settings) -> dict[str, Any]:
@@ -205,26 +235,32 @@ def callback(
     state: str | None = None,
     error: str | None = None,
 ) -> RedirectResponse:
-    """The provider sends the browser back here with a one-time code."""
+    """The provider sends the browser back here with a one-time code.
+
+    A browser is looking at this address, so failures lead to the sign-in page, not to raw JSON.
+    """
     pending = request.session.pop("pending", None)  # usable once: a replayed callback finds nothing
     if error:
-        raise HTTPException(status_code=400, detail=f"sign-in was not completed: {error}")
+        logger.warning("the identity provider reported %r", error[:200])
+        return _back_to_sign_in("cancelled" if error == "access_denied" else "refused")
     if (
         not pending
         or not code
         or not state
-        or not hmac.compare_digest(state, pending["state"])  # constant-time comparison
+        or not hmac.compare_digest(state.encode(), pending["state"].encode())  # constant time
         or time.time() - pending["started"] > LOGIN_WINDOW_SECONDS
     ):
-        raise HTTPException(
-            status_code=400, detail="invalid or expired sign-in; please start again"
-        )
+        return _back_to_sign_in("expired")
     try:
         tokens = exchange_code(code, pending["verifier"], settings)
         claims = verify_id_token(str(tokens.get("id_token", "")), pending["nonce"], settings)
         user = link_user(db, claims)
     except SignInRefused as refusal:
-        raise HTTPException(status_code=403, detail=str(refusal)) from refusal
+        logger.warning("sign-in refused: %s", refusal)
+        return _back_to_sign_in(refusal.problem)
+    except httpx2.HTTPError as failure:
+        logger.error("the identity provider does not answer: %s", failure)
+        return _back_to_sign_in("unavailable")
     db.commit()
     request.session.clear()
     request.session["user_id"] = str(user.id)

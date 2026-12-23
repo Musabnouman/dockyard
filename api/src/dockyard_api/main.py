@@ -9,6 +9,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from dockyard_api import __version__, auth
 from dockyard_api.config import get_settings
+from dockyard_api.headers import SecurityHeaders
 from dockyard_api.origin import OriginCheck
 from dockyard_api.routes import health, me, teams
 
@@ -24,7 +25,9 @@ def create_app() -> FastAPI:
         raise RuntimeError(
             f"DOCKYARD_SESSION_SECRET must be set to at least {MIN_SESSION_SECRET_LENGTH} characters"
         )
-    app = FastAPI(title="Dockyard API", version=__version__)
+    # FastAPI's own /docs pages load scripts from a public CDN, which would then run with the
+    # signed-in person's rights. The description they show stays available at /openapi.json.
+    app = FastAPI(title="Dockyard API", version=__version__, docs_url=None, redoc_url=None)
     app.add_middleware(
         SessionMiddleware,
         secret_key=secret,
@@ -34,9 +37,15 @@ def create_app() -> FastAPI:
         https_only=settings.cookie_secure,
     )
     app.add_middleware(OriginCheck, public_url=settings.public_url)
+    app.add_middleware(SecurityHeaders)  # added last, so it wraps every answer, refusals too
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(me.router)
     app.include_router(teams.router)
     app.include_router(teams.team_router)
+    if settings.web_dir is not None:
+        # Pages and API share one address, so the session cookie just works and no other site
+        # ever needs permission to call the API. Addresses the API does not know, such as
+        # /teams/payments, get index.html: the page then shows the right team itself.
+        app.frontend("/", directory=settings.web_dir, fallback="index.html", check_dir=True)
     return app

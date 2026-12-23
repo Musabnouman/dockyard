@@ -1,7 +1,7 @@
 """Shared test fixtures.
 
 Tests run against a real PostgreSQL database (dockyard_test) built by the Alembic migrations,
-so what is tested is what production runs. Start it first with: scripts\\dev-db.ps1
+so what is tested is what production runs. Start it first with: python scripts/dev.py --services
 """
 
 import os
@@ -38,13 +38,15 @@ def alembic_config(connection) -> Config:
 def engine() -> Iterator[Engine]:
     url = os.environ.get("DOCKYARD_TEST_DATABASE_URL")
     if not url:
-        pytest.exit("DOCKYARD_TEST_DATABASE_URL is not set. Run scripts\\dev-db.ps1 first.", 2)
+        pytest.exit(
+            "DOCKYARD_TEST_DATABASE_URL is not set. Run: python scripts/dev.py --services", 2
+        )
     engine = create_engine(url)
     try:
         with engine.connect():
             pass
     except OperationalError as error:
-        pytest.exit(f"Test database unreachable. Run scripts\\dev-db.ps1 first.\n{error}", 2)
+        pytest.exit(f"Test database unreachable. Run: python scripts/dev.py --services\n{error}", 2)
     # Start from an empty schema and build it with the real migrations.
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA public CASCADE"))

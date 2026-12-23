@@ -1,0 +1,40 @@
+# The two things Dockyard needs around it during development: a database and a sign-in provider.
+# scripts/dev.py starts them and creates their passwords (in api/.env, which git ignores).
+name: dockyard-dev
+
+services:
+  db:
+    image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+    ports:
+      # Below 49152 on purpose: Windows lends the ports from there up to any program that asks.
+      - 127.0.0.1:15432:5432
+    environment:
+      POSTGRES_USER: dockyard
+      POSTGRES_DB: dockyard
+      POSTGRES_PASSWORD: ${DOCKYARD_DB_PASSWORD:?start this with scripts/dev.py}
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      # Over the network, not the local socket: the first start runs a temporary server that
+      # answers only on the socket and then restarts.
+      test: pg_isready -q -h 127.0.0.1 -U dockyard
+      interval: 1s
+      retries: 60
+
+  sign-in:
+    # Same digest as ghcr.io/dexidp/dex:v2.46.1. Same settings file as in the cluster.
+    image: dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+    command: dex serve /etc/dex/config.yaml
+    ports:
+      - 127.0.0.1:8080:5556
+    environment:
+      DOCKYARD_CLIENT_SECRET: ${DOCKYARD_OIDC_CLIENT_SECRET:?start this with scripts/dev.py}
+    volumes:
+      - ./gitops/workloads/dex/dex.yaml:/etc/dex/config.yaml:ro
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:5558/healthz/ready
+      interval: 1s
+      retries: 60
+
+volumes:
+  data:

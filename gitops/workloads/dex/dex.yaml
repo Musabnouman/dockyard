@@ -1,0 +1,49 @@
+# Dex, the sign-in provider for LOCAL DEMOS ONLY.
+# Used twice: in the cluster (kustomization.yaml turns this file into a ConfigMap) and during
+# development without a cluster (compose.yaml mounts it).
+# The demo people below all use the password "dockyard-demo" (only its bcrypt hash is stored).
+# A real installation replaces staticPasswords with a connector to the company's login
+# (GitHub, Google Workspace, Azure AD, LDAP ...), and Dockyard needs no change for that.
+# The address browsers use. Dockyard checks that every ID token was issued by exactly this.
+issuer: http://localhost:8080/dex
+storage:
+  type: memory          # sessions live in memory: fine for one local copy of Dex
+web:
+  http: 0.0.0.0:5556
+telemetry:
+  http: 0.0.0.0:5558    # health checks and metrics, kept off the sign-in port
+oauth2:
+  skipApprovalScreen: true
+  responseTypes: ["code"]
+expiry:
+  idTokens: 10m         # Dockyard reads the ID token once, right after sign-in
+enablePasswordDB: true
+staticClients:
+  - id: dockyard
+    name: Dockyard
+    secretEnv: DOCKYARD_CLIENT_SECRET   # from the Secret "dex-client", never stored in git
+    redirectURIs:
+      - http://127.0.0.1:8000/auth/callback
+staticPasswords:
+  # Invited in Dockyard (see api/src/dockyard_api/seed.py):
+  - email: alice@example.com
+    hash: "$2b$10$ZtYBEV6ffXXc7rV5KZ2KD.MpRI2lD9XSu1u1lvRPkn3ga3xQQg6SO"
+    username: alice
+    userID: "7d1c3f0e-1f4b-4c1e-9a5e-a11ce0000001"
+  - email: bob@example.com
+    hash: "$2b$10$ZtYBEV6ffXXc7rV5KZ2KD.MpRI2lD9XSu1u1lvRPkn3ga3xQQg6SO"
+    username: bob
+    userID: "7d1c3f0e-1f4b-4c1e-9a5e-b0b000000002"
+  - email: carol@example.com
+    hash: "$2b$10$ZtYBEV6ffXXc7rV5KZ2KD.MpRI2lD9XSu1u1lvRPkn3ga3xQQg6SO"
+    username: carol
+    userID: "7d1c3f0e-1f4b-4c1e-9a5e-ca2010000003"
+  - email: dave@example.com
+    hash: "$2b$10$ZtYBEV6ffXXc7rV5KZ2KD.MpRI2lD9XSu1u1lvRPkn3ga3xQQg6SO"
+    username: dave
+    userID: "7d1c3f0e-1f4b-4c1e-9a5e-da7e00000004"
+  # NOT invited in Dockyard: signing in must be refused.
+  - email: eve@example.com
+    hash: "$2b$10$ZtYBEV6ffXXc7rV5KZ2KD.MpRI2lD9XSu1u1lvRPkn3ga3xQQg6SO"
+    username: eve
+    userID: "7d1c3f0e-1f4b-4c1e-9a5e-e7e000000005"

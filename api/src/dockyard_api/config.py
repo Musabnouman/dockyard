@@ -4,6 +4,7 @@ The same image runs on a laptop and in the cluster; only the environment changes
 """
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,7 +28,9 @@ class Settings(BaseSettings):
     public_url: str = "http://127.0.0.1:8000"
     # Where the browser goes after signing in. A fixed setting, never taken from the request,
     # so the sign-in flow cannot be abused to redirect people to another site.
-    after_login_url: str = "/api/me"
+    after_login_url: str = "/"
+    # The built web UI (web/dist). Not set: the API runs without pages.
+    web_dir: Path | None = None
 
     # Signs the session cookie. Changing it signs everyone out.
     session_secret: SecretStr = SecretStr("")

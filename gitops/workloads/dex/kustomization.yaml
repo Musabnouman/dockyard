@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service-ingress.yaml
+# Puts a hash of the content into the ConfigMap's name. Editing dex.yaml therefore changes the
+# Deployment too, and Kubernetes restarts Dex. (It ignores edits to a ConfigMap by themselves.)
+configMapGenerator:
+  - name: dex-config
+    namespace: dex
+    files:
+      - config.yaml=dex.yaml

@@ -1,0 +1,4 @@
+# Style rules for all Python here: api/ and scripts/. Run "ruff check" and "ruff format" anywhere.
+line-length = 100
+target-version = "py312"
+src = ["api/src"] # where our own package lives, so imports are sorted correctly

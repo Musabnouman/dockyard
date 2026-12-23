@@ -2,7 +2,7 @@
 
 Run: python -m dockyard_api.seed   (safe to run again: existing rows are left alone)
 
-The same people exist in the local Dex (gitops/workloads/dex/config.yaml), password
+The same people exist in the local Dex (gitops/workloads/dex/dex.yaml), password
 "dockyard-demo". Eve exists in Dex too but is NOT invited here: Dockyard must refuse her.
 """
 

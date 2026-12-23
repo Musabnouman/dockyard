@@ -14,13 +14,10 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: dex
-      annotations:
-        # Kubernetes does not restart pods when a ConfigMap changes; bump this after editing config.yaml.
-        dockyard/config-version: "1"
     spec:
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1001   # to be confirmed against the image (docker run --entrypoint id)
+        runAsUser: 1001   # the image's own "dex" user
         runAsGroup: 1001
         seccompProfile:
           type: RuntimeDefault

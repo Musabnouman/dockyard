@@ -25,6 +25,9 @@ htmlcov/
 # Node and the web UI
 node_modules/
 dist/
+/web/.vitest/
+/web/test-results/
+/web/playwright-report/
 
 # Terraform (the lock file stays committed)
 .terraform/

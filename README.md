@@ -2,7 +2,12 @@
 
 A self-hosted internal developer platform on Kubernetes. Every release is checked before it runs and watched after it runs.
 
-> **Status:** early development. Phases 0 and 1 work: a local cluster that deploys whatever git says. The sections below describe the full design; the roadmap table shows what actually works today.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sign-in-dark.png">
+  <img src="docs/images/sign-in-light.png" alt="The sign-in page: the word Dockyard in large letters, each letter under its own signal flag">
+</picture>
+
+> **Status:** early development. What works today: a local cluster that deploys whatever git says, and a web UI where people sign in with their company account and manage teams and roles. The sections below describe the full design; the roadmap table shows what actually works.
 
 ## The problem
 
@@ -46,7 +51,7 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 |---|---|---|
 | 0 | Setup: tools, local cluster, registry access | done |
 | 1 | GitOps base: a change in git changes the cluster | done |
-| 2 | Control plane: sign-in, teams, roles | in progress: API, database, sign-in, teams and permissions done; web UI next |
+| 2 | Control plane: sign-in, teams, roles | in progress: API, database, sign-in, permissions and web UI done; next, Dockyard runs in its own cluster, with backups |
 | 3 | Build and deploy to staging, with rollback | planned |
 | 4 | Team isolation | planned |
 | 5 | Release passport enforced at admission | planned |
@@ -84,42 +89,35 @@ Pause the cluster to free memory with `k3d cluster stop dockyard` and resume it 
 
 Measured on this setup: a change pushed to `gitops/` reached the running app in 71 seconds with no manual command, and a manual change made in the cluster was reverted by Argo CD in about 2 seconds.
 
-## Develop the API
+## Develop Dockyard
 
-The control plane API lives in `api/` (Python 3.12, FastAPI, SQLAlchemy, Alembic, PostgreSQL 18).
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\dev-db.ps1   # PostgreSQL on 127.0.0.1:15432; writes api\.env
-cd api
-uv venv .venv --python 3.12
-uv pip sync --require-hashes requirements-dev.txt
-.\.venv\Scripts\alembic.exe upgrade head
-.\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\uvicorn.exe dockyard_api.main:create_app --factory --app-dir src   # http://127.0.0.1:8000/readyz
-```
-
-The API refuses to start without `DOCKYARD_SESSION_SECRET` (at least 32 characters). `scripts\dev-up.ps1` writes it, and the sign-in client secret, into `api\.env`, so run that first.
-
-### Try signing in
-
-Sign-in uses OpenID Connect. Locally, the provider is [Dex](https://dexidp.io), deployed by Argo CD from `gitops/workloads/dex`; in a company it would be their own login (GitHub, Google, Azure AD, LDAP) and Dockyard would not change.
+You need Docker, [uv](https://docs.astral.sh/uv/), Node.js 22.12 or newer, and Google Chrome for the tests. The cluster above is only needed for work on deployments.
 
 ```powershell
-cd api
-$env:PYTHONPATH = 'src'
-.\.venv\Scripts\python.exe -m dockyard_api.seed   # demo teams and invited people
-.\.venv\Scripts\uvicorn.exe dockyard_api.main:create_app --factory --app-dir src
+uv run scripts/dev.py
 ```
 
-Open http://127.0.0.1:8000/auth/login and sign in as `alice@example.com` with the password `dockyard-demo` (local demo only). You land on `/api/me`, which lists Alice's team and nothing else. `dave@example.com` belongs to two teams. `eve@example.com` has a Dex account but was never invited, so Dockyard refuses her.
+This starts PostgreSQL, a sign-in provider, the API and the web UI, with demo teams and people. Open http://127.0.0.1:8000 and sign in; the script prints the demo accounts. When you save a file, the page updates itself.
 
-The browser never holds a token: the API exchanges the one-time code with Dex itself (authorization code flow with PKCE), verifies the ID token, and gives the browser only a signed, HttpOnly session cookie.
+| Option | What it does |
+|---|---|
+| `--built` | Like production: the API serves the finished pages |
+| `--services` | Only the database and the sign-in provider, for the API tests |
 
-The end-to-end test does the same with a scripted browser:
+So far this is tested on Windows only. The script is written for macOS and Linux as well; reports are welcome.
 
-```powershell
-$env:DOCKYARD_E2E = '1'; .\.venv\Scripts\python.exe -m pytest tests/e2e
-```
+### Tests
+
+| What | Command |
+|---|---|
+| The API, against a real PostgreSQL | `uv run scripts/dev.py --services`, then in `api/`: `.\.venv\Scripts\python.exe -m pytest` |
+| The pages in a real browser, with a pretend API | in `web/`: `npm test` |
+| Everything together, the way a person uses it: real sign-in, real database | in `web/`: `npm run e2e` |
+| Style and types | in `web/`: `npm run check`; in `api/`: `.\.venv\Scripts\python.exe -m ruff check ..` |
+
+### The API
+
+`api/` holds the control plane: Python 3.12, FastAPI, SQLAlchemy, Alembic, PostgreSQL 18. The database is built by the same migrations in tests and in production, and the tests treat every warning as an error.
 
 Dependencies are listed in `pyproject.toml` and pinned, with hashes, in `requirements.txt` and `requirements-dev.txt`. After changing `pyproject.toml`, regenerate both:
 
@@ -128,7 +126,26 @@ uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.1
 uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 --extra dev -o requirements-dev.txt
 ```
 
-The tests run against the real PostgreSQL test database, built by the same migrations production uses, and treat every warning as an error.
+After changing an endpoint, run `python -m dockyard_api.contract` and then `npm run types` in `web/`. The UI gets its types from the API this way, and a test fails if the two disagree.
+
+### The web UI
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/team-dark.png">
+  <img src="docs/images/team-light.png" alt="A team's page: its name, its three signal flags on a rope, the list of members and a form to add someone">
+</picture>
+
+`web/` holds the pages: React and TypeScript. Every team flies its own signal flags, the first letters of its address in the International Code of Signals. [`web/DESIGN.md`](web/DESIGN.md) explains the look, the words and what may move.
+
+- **The API serves the pages itself, from the same address.** There is no second server, and no other website may talk to the API.
+- **The browser may only run Dockyard's own files.** A strict content security policy forbids scripts, styles and fonts from anywhere else, and pages cannot be embedded in other sites.
+- **The pages only hide what you may not do. The API decides it**, on every request.
+
+### Signing in
+
+Sign-in uses OpenID Connect. Locally, the provider is [Dex](https://dexidp.io) with demo people; in a company it would be their own login (GitHub, Google, Azure AD, LDAP) and Dockyard would not change. Only people who were added to a team, or made platform admin, get in.
+
+The browser never holds a token: the API exchanges the one-time code with the provider itself (authorization code flow with PKCE), verifies the ID token, and gives the browser only a signed, HttpOnly session cookie.
 
 ### Who can do what
 

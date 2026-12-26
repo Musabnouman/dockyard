@@ -7,6 +7,8 @@ import { Face } from "./Mark";
 /** The latest changes. A new one comes in at the top and pushes the others down. */
 export function Feed({ changes, here = false }: { changes: Change[]; here?: boolean }) {
   const me = useShell()?.me;
+  // Only for teams from before Dockyard wrote anything down: today, creating one is a line itself.
+  if (changes.length === 0) return <p className="aside">No change is on record yet.</p>;
   return (
     <ul className="feed">
       <AnimatePresence initial={false}>

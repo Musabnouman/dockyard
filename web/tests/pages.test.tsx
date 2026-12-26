@@ -173,6 +173,13 @@ describe("the overview", () => {
     await expect.element(page.getByRole("dialog", { name: "New team" })).toBeVisible();
   });
 
+  test("teams from before there was a log do not leave an empty panel", async () => {
+    world.latest = [];
+    const page = await open("/");
+    const latest = page.getByRole("region", { name: "Latest" });
+    await expect.element(latest.getByText("No change is on record yet.")).toBeVisible();
+  });
+
   test("the chart counts the changes, shows one kind at a time, and is also a table", async () => {
     const page = await open("/");
     const chart = page.getByRole("region", { name: "Changes to the teams" });

@@ -3,11 +3,11 @@
 A self-hosted internal developer platform on Kubernetes. Every release is checked before it runs and watched after it runs.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sign-in-dark.png">
-  <img src="docs/images/sign-in-light.png" alt="The sign-in page: the word Dockyard in large letters, each letter under its own signal flag">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-night.webp">
+  <img src="docs/images/overview-day.webp" alt="The overview: a yard with one container per team, the headline Payments has no maintainer, a chart of the changes in the last eight weeks and the latest activity">
 </picture>
 
-> **Status:** early development. What works today: a local cluster that deploys whatever git says, and a web UI where people sign in with their company account and manage teams and roles. The sections below describe the full design; the roadmap table shows what actually works.
+> **Status:** early development. What works today: a local cluster that deploys whatever git says, and a web UI where people sign in with their company account, see which team needs somebody, manage people and roles, and read who changed what. The sections below describe the full design; the roadmap table shows what actually works.
 
 ## The problem
 
@@ -97,7 +97,7 @@ You need Docker, [uv](https://docs.astral.sh/uv/), Node.js 22.12 or newer, and G
 uv run scripts/dev.py
 ```
 
-This starts PostgreSQL, a sign-in provider, the API and the web UI, with demo teams and people. Open http://127.0.0.1:8000 and sign in; the script prints the demo accounts. When you save a file, the page updates itself.
+This starts PostgreSQL, a sign-in provider, the API and the web UI, with demo teams and people, and opens http://127.0.0.1:8000 in your browser. The script prints the demo accounts. When you save a file, the page updates itself. Dockyard runs as long as the script does; Ctrl+C stops both.
 
 | Option | What it does |
 |---|---|
@@ -131,12 +131,13 @@ After changing an endpoint, run `python -m dockyard_api.contract` and then `npm 
 ### The web UI
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/team-dark.png">
-  <img src="docs/images/team-light.png" alt="A team's page: its name, its three signal flags on a rope, the list of members and a form to add someone">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/team-night.webp">
+  <img src="docs/images/team-day.webp" alt="A team's page: its name next to its container, the people in it with their roles, a form to add someone, and what happened here">
 </picture>
 
-`web/` holds the pages: React and TypeScript. Every team flies its own signal flags, the first letters of its address in the International Code of Signals. [`web/DESIGN.md`](web/DESIGN.md) explains the look, the words and what may move.
+`web/` holds the pages: React and TypeScript. Every team is a container in a yard drawn with three.js. A crane sets down the container of a new team, and a click on one opens its team. [`web/DESIGN.md`](web/DESIGN.md) explains the look, the words and what may move.
 
+- **The yard is never the only way.** Everything in it is also on the page as text and links. Without a graphics chip there is a still picture, with reduced motion nothing moves, and Windows' contrast themes work.
 - **The API serves the pages itself, from the same address.** There is no second server, and no other website may talk to the API.
 - **The browser may only run Dockyard's own files.** A strict content security policy forbids scripts, styles and fonts from anywhere else, and pages cannot be embedded in other sites.
 - **The pages only hide what you may not do. The API decides it**, on every request.

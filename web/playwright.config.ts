@@ -12,6 +12,9 @@ export default defineConfig({
   fullyParallel: true,
   workers: 1, // a second browser fills the memory of a 16 GB laptop that also runs Docker
   forbidOnly: true,
+  // Most tests need a few seconds. A busy laptop or a small build server needs a lot longer.
+  timeout: 120_000,
+  expect: { timeout: 15_000 },
   use: {
     baseURL: "http://127.0.0.1:8000",
     channel: "chrome",

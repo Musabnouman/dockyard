@@ -1,90 +1,99 @@
-import { type ReactNode, useEffect, ViewTransition } from "react";
-import { Link, NavLink, useNavigation, useRouteLoaderData } from "react-router";
-import { signOut } from "../api";
-import type { loadMe } from "../loaders";
-import { useSay } from "../status";
-import { Hoist } from "./Hoist";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { useLocation, useNavigation, useNavigationType } from "react-router";
+import { useOpen, useShell } from "../shell";
+import { getReady, switchTheme, useTheme } from "../theme";
+import { Icon } from "./Icon";
+import { Logo } from "./Mark";
 
 type Props = {
   title: string;
-  /** How the title is drawn on the hull, if it is more than plain text. */
-  drawnTitle?: ReactNode;
-  about: ReactNode;
-  /** The address of the team whose flags fly here. */
-  flags?: string;
-  /** Drawn under the content, across the whole width. */
-  below?: ReactNode;
-  children?: ReactNode;
+  /** What this page belongs to, shown before its title. */
+  within?: string;
+  /** Buttons at the top right. */
+  actions?: ReactNode;
+  className?: string;
+  children: ReactNode;
 };
 
-/** The person who is signed in. Loaded once, before any page that needs it. */
-export const useMe = () => useRouteLoaderData<typeof loadMe>("signed-in");
-
-/** Every page: the hull with the name of what you are looking at, and the content below. */
-export function Page({ title, drawnTitle, about, flags, below, children }: Props) {
+/** The window that a page appears in, with its title and the buttons that every page has. */
+export function Page({ title, within, actions, className = "", children }: Props) {
   const loading = useNavigation().state !== "idle";
+  const window = useRef<HTMLElement>(null);
+  const signedIn = useShell() !== undefined;
+  const open = useOpen();
+  useScrollMemory(window);
   useEffect(() => {
-    document.title = title === "Dockyard" ? title : `${title} | Dockyard`;
+    document.title = `${title} | Dockyard`;
   }, [title]);
   return (
-    <>
-      <a className="skip-link" href="#content">
-        Skip to the content
-      </a>
-      {/* The hull has the same name on every page, so it stays put while the content changes. */}
-      <ViewTransition name="hull" default="none" share="hull">
-        <header className="hull">
-          <Navigation />
-          <div className="hull-name">
-            <ViewTransition name="hull-title" default="none" share="hull-title">
-              <div>
-                <h1 className={title.length > 40 ? "long-name" : undefined}>
-                  {drawnTitle ?? title}
-                </h1>
-                <p>{about}</p>
-              </div>
-            </ViewTransition>
-            {flags && <Hoist address={flags} layout="rope" travelling />}
-          </div>
-        </header>
-      </ViewTransition>
-      <ViewTransition default="none" enter="content-enter" exit="content-exit">
-        <main id="content" tabIndex={-1} aria-busy={loading}>
-          {children}
-        </main>
-      </ViewTransition>
-      {below}
-    </>
+    <main
+      id="content"
+      className={`window ${className}`}
+      tabIndex={-1}
+      aria-busy={loading}
+      ref={window}
+    >
+      <div className="bar">
+        <p className="crumb">
+          <Logo size={24} />
+          {within && (
+            <>
+              <span>{within}</span>
+              <Icon name="chevron-right" size={15} />
+            </>
+          )}
+          <b>{title}</b>
+        </p>
+        <div className="acts">
+          {actions}
+          <ThemeButton />
+          {signedIn && (
+            <button
+              type="button"
+              className="only menu-button"
+              aria-label="Menu"
+              onClick={() => open("menu")}
+            >
+              <Icon name="menu" />
+            </button>
+          )}
+        </div>
+      </div>
+      {children}
+    </main>
   );
 }
 
-function Navigation() {
-  const me = useMe();
-  const say = useSay();
-  if (!me) return null;
-
-  async function leave() {
-    try {
-      await signOut();
-      // A full page load, not a jump inside the app: nothing about this person stays in memory.
-      window.location.assign("/sign-in");
-    } catch {
-      say("You are still signed in, because Dockyard did not answer. Try again.", "bad");
-    }
-  }
-
+function ThemeButton() {
+  const theme = useTheme();
   return (
-    <nav className="hull-nav" aria-label="Main">
-      <Link className="wordmark" to="/">
-        Dockyard
-      </Link>
-      <NavLink to="/" end>
-        Teams
-      </NavLink>
-      <span className="who">{me.display_name}</span>
-      <button type="button" onClick={leave}>
-        Sign out
-      </button>
-    </nav>
+    <button
+      type="button"
+      className="only"
+      data-theme-button
+      aria-label={theme === "day" ? "Switch to night" : "Switch to daylight"}
+      onPointerEnter={(event) => getReady(event.currentTarget)}
+      onFocus={(event) => getReady(event.currentTarget)}
+      onClick={(event) => switchTheme(event.currentTarget)}
+    >
+      <Icon name={theme === "day" ? "moon" : "sun"} size={17} />
+    </button>
   );
+}
+
+const places = new Map<string, number>();
+
+/** "Back" returns to where one was on that page. The browser does this only for whole pages. */
+function useScrollMemory(window: RefObject<HTMLElement | null>) {
+  const { key } = useLocation();
+  const cameBack = useNavigationType() === "POP";
+  useLayoutEffect(() => {
+    const box = window.current;
+    if (!box) return;
+    const place = cameBack && places.get(key);
+    if (place) box.scrollTop = place;
+    const remember = () => places.set(key, box.scrollTop);
+    box.addEventListener("scroll", remember, { passive: true });
+    return () => box.removeEventListener("scroll", remember);
+  }, [key, cameBack, window]);
 }

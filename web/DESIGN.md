@@ -5,148 +5,223 @@ here with its job. Change both files in the same commit.
 
 ## 1. Theme
 
-A dockyard is where ships are built, checked and sent out. The page is a ship seen from the quay:
-a dark **hull** carries the name of what you are looking at in wide, heavy letters, a thin
-**red line** marks where the hull meets the water, and the work happens on the pale **sea** below.
+A dockyard at night, seen from the quay. Steel containers stand on wet ground under one floodlight,
+and in front of them a single sentence says what needs somebody today.
 
-**The one idea: every team flies its own flags.** Ships identify themselves with signal flags, one
-flag per letter, read from top to bottom. A team flies the first three letters or digits of its
-address in the real International Code of Signals: `payments` flies P, A, Y. The flags are the
-team's icon wherever it appears, so a list of teams can be scanned by colour, and nobody has to
-upload a logo. They behave like flags too: they are hoisted, they fly in the wind, and they travel
-with you from the list to the team's page.
+**The one idea: every team is a container.** The name of the team is painted on its side, in one of
+eight paints. The yard on the overview is the list of teams: a crane sets down the container of a
+new team, a click on a container opens its team, and the camera flies there. Seen from the side,
+the same container is the team's icon everywhere else. In the chart it is one block, and one block
+is one change.
 
-Everything else stays quiet. People come here to finish a task, so navigation, buttons, lists and
-forms look and work the way they do in every good tool.
+**The other thing people remember is the change from night to day.** The dark page is black goo. It
+creeps over the light page from corner to corner with thin strands and pulls itself along them. By
+day it draws back into its corner.
+
+Everything else stays quiet. People come here to finish a task, so navigation, lists and forms look
+and work the way they do in every good tool.
+
+It starts at night. The sun at the top right changes that, and the choice stays in the browser.
+Signing in is always at night.
 
 ## 2. Colour
 
-Flags are the only colourful thing on a page. Buttons, borders and text use ink and sea, which
-keeps red free to mean "careful". Ratios are WCAG 2.2 contrast against the sea and the deck, the
-lower of the two. Text needs 4.5, the edge of a field needs 3.
+The page is grey, and the teams are the only colourful thing on it. Orange belongs to Dockyard: the
+logo and the ring around whatever has the keyboard focus. Green, yellow and red say how something
+is, always next to words that say the same.
 
-| Token           | Light     | Dark      | Job                                                 | Light | Dark |
-| --------------- | --------- | --------- | --------------------------------------------------- | ----- | ---- |
-| `--sea`         | `#E3EBEC` | `#0C1A24` | page background                                     |       |      |
-| `--deck`        | `#F6F9F9` | `#132531` | fields, open rows, notices                          |       |      |
-| `--ink`         | `#10263B` | `#E6EEF0` | text, main button, status line                      | 12.7  | 13.4 |
-| `--muted`       | `#47596A` | `#9DB0BC` | secondary text                                      | 6.0   | 7.0  |
-| `--line`        | `#B9C7CC` | `#2C4353` | lines between rows, never the only sign of anything |       |      |
-| `--edge`        | `#6B7F8C` | `#6F8896` | edges of fields and quiet buttons                   | 3.4   | 4.2  |
-| `--link`        | `#005EB8` | `#8CC1F5` | links, focus ring                                   | 5.3   | 8.3  |
-| `--danger`      | `#B00E25` | `#FF9A9F` | text about errors and removal                       | 5.9   | 7.8  |
-| `--danger-fill` | `#B00E25` | `#C8102E` | button that removes, with white text                | 7.2   | 5.9  |
-| `--hull`        | `#10263B` | `#08131C` | header, with white text                             | 15.4  | 18.8 |
-| `--hull-muted`  | `#B7C6D1` | `#A9BAC6` | secondary text on the hull                          | 8.8   | 9.4  |
-| `--boot-top`    | `#A63A2B` | `#A63A2B` | the red line, decoration only                       |       |      |
+The numbers are contrast ratios (WCAG 2.2) on the worst of the five surfaces a text can lie on.
+Text needs 4.5. Edges of fields and the focus ring need 3. `tests/small-parts.test.tsx` calculates
+them from the style sheet, so a colour that is too weak fails the tests.
 
-Flag colours are fixed in both modes: red `#C8102E`, blue `#005EB8`, yellow `#FFD100`, black
-`#2D2926`, white `#F5F5F5`. Blue, red and black nearly vanish on the hull, white and yellow nearly
-vanish on the sea. So every flag has a thin outline, and a flag never says anything that the text
-beside it does not also say.
+| Token                    | Night                  | Day                    | Job                                                      | Night | Day  |
+| ------------------------ | ---------------------- | ---------------------- | -------------------------------------------------------- | ----- | ---- |
+| `--ground`               | `#0C0E10`              | `#D8DAD8`              | the sidebar, and around the window                       |       |      |
+| `--window`               | `#141618`              | `#E8E9E7`              | the page                                                 |       |      |
+| `--panel-a`, `--panel-b` | `#1F2326`, `#1A1D20`   | `#FDFDFC`, `#F7F7F5`   | a panel, from its upper to its lower edge                |       |      |
+| `--well`                 | `#111315`              | `#FFFFFF`              | inside of a field                                        |       |      |
+| `--raised`               | `#2A2F33`              | `#E6E8E6`              | chosen, or under the pointer                             |       |      |
+| `--face`                 | `#2A2F33`              | black, 9%              | circle behind somebody's first letter                    |       |      |
+| `--line`                 | white, 7.5%            | black, 10%             | lines between rows, never the only sign of anything      |       |      |
+| `--line-2`               | white, 15%             | black, 20%             | edges of buttons, menus and windows                      |       |      |
+| `--line-3`               | `#70787E`              | `#7E8589`              | edges of fields: an empty one has to be found            | 3.5   | 3.1  |
+| `--ink`                  | `#F4F5F5`              | `#15181A`              | text, main button                                        | 14.5  | 12.7 |
+| `--ink-2`                | `#AAB2B8`              | `#4B5359`              | explanations                                             | 7.4   | 5.6  |
+| `--ink-3`                | `#8B949B`              | `#565F66`              | names of columns, times, examples in fields              | 5.1   | 4.6  |
+| `--on-ink`               | `#141618`              | `#FFFFFF`              | text on `--ink`                                          | 16.6  | 17.8 |
+| `--brand`                | `#FF7A2F`              | `#C4470D`              | focus ring, edge of the field in use. Never text         | 6.1   | 3.5  |
+| `--good`                 | `#63CF9B`              | `#156B45`              | it works                                                 | 8.2   | 4.6  |
+| `--warn`                 | `#F2B84B`              | `#815400`              | somebody has to look at it                               | 8.8   | 4.7  |
+| `--bad`                  | `#FF8577`              | `#B3261E`              | errors, and the button that takes something away          | 6.7   | 4.7  |
+| `--on-bad`               | `#1D0A07`              | `#FFFFFF`              | text on `--bad`                                          | 8.1   | 6.5  |
+| `--veil`                 | `rgb(8 9 10 / 0.66)`   | `rgb(30 34 36 / 0.4)`  | over the page while a window is open                     |       |      |
 
-Light or dark follows the computer's setting.
+**The eight paints.** The API stores only the number. The marks on the page need other shades by day
+than at night. The containers in the yard have one paint, and the light does the rest.
+
+| Number | Name    | Night     | Day       | Steel in the yard |
+| ------ | ------- | --------- | --------- | ----------------- |
+| 0      | Red     | `#DD453E` | `#C42D24` | `#B8412C`         |
+| 1      | Orange  | `#DB7334` | `#C76017` | `#DD6B20`         |
+| 2      | Yellow  | `#C5960E` | `#B08B13` | `#D8A32A`         |
+| 3      | Green   | `#41995E` | `#208245` | `#2C7A4B`         |
+| 4      | Teal    | `#12B2AB` | `#008C83` | `#1D8585`         |
+| 5      | Sky     | `#3AA6E3` | `#287EB8` | `#3A7AB8`         |
+| 6      | Cobalt  | `#5C66D3` | `#3844BE` | `#2B4688`         |
+| 7      | Magenta | `#D24D8B` | `#952C6B` | `#97386B`         |
+
+A paint never says anything that the text beside it does not also say: two teams can have the same
+one. In the chart they are stacked in an order that keeps neighbours apart for colour-blind readers
+(`paints.ts`).
+
+**Roles** are three shades of the ink: maintainer all of it, developer `--developer` (64% at night,
+72% by day), viewer `--viewer` (36%, 48%). Each differs from the next one, and the lightest from the
+panel, by at least 2.1.
 
 ## 3. Type
 
-One family, Archivo, shipped with the app (nothing is loaded from another site). Its width axis
-gives two voices:
+One family, Mona Sans, shipped with the app (nothing is loaded from another site). Its width axis
+gives two voices. The wide one is painted on the containers, so it belongs to headlines, large
+numbers and the word Dockyard. Never to labels or buttons.
 
-| Use                          | Size                       | Weight                          | Width | Line height |
-| ---------------------------- | -------------------------- | ------------------------------- | ----- | ----------- |
-| Name on the hull (`h1`)      | 2.75rem, 2rem on phones    | 750                             | 125%  | 1.05        |
-| Name over 40 characters      | 1.5rem on phones           | 750                             | 125%  | 1.05        |
-| The word on the sign-in page | 12.5% of the content width | 750                             | 125%  | 1.05        |
-| Section heading (`h2`)       | 1.25rem                    | 650                             | 100%  | 1.3         |
-| Text, fields, buttons        | 1rem                       | 400, 600 for labels and buttons | 100%  | 1.5         |
-| Secondary text               | 0.875rem                   | 400                             | 100%  | 1.45        |
+1rem is 10 pixels, and up to 11 in a wide window. Whoever chose a larger text size in the browser
+gets everything larger.
 
-The wide voice belongs to the name on the hull and the word Dockyard. Never on labels or buttons.
-Sentences stay under 68 characters per line.
+| Use                                    | Size                               | Weight | Width | Line height |
+| -------------------------------------- | ---------------------------------- | ------ | ----- | ----------- |
+| Headline of the sign-in page           | 6.8rem, 4.6rem on phones           | 620    | 118%  | 1.03        |
+| Name of a team on its page             | 5.6rem, 4rem in a narrow window    | 620    | 118%  | 1.04        |
+| The same with more than 24 characters  | 3.4rem                             | 620    | 118%  | 1.15        |
+| Other headlines (`h1`)                 | 4.2rem, 3.2rem on phones           | 620    | 118%  | 1.1         |
+| Title of a window above the page       | 2.4rem                             | 620    | 114%  | 3rem        |
+| Large numbers                          | 2.6rem                             | 600    | 115%  | 3rem        |
+| The word Dockyard                      | 1.8rem, 2rem at sign-in            | 660    | 122%  | 2.4rem      |
+| Title of a panel (`h2`)                | 1.6rem                             | 600    | 106%  | 2.2rem      |
+| The sentence under a headline          | 1.55rem, 1.7rem at sign-in         | 450    | 100%  | 2.4rem      |
+| Text, fields, buttons                  | 1.45rem                            | 450, 600 for buttons and labels | 100% | 2.2rem |
+| Second voice                           | 1.3rem                             | 450    | 100%  | 1.8rem      |
+
+Sentences stay under 70 characters per line. A name is cut with dots only where the whole one is one
+click away. An email address is never cut: its end says which company somebody belongs to.
 
 ## 4. Components
 
-- **Hull.** Navigation row, then the name, then one sentence about you and this page. The team's
-  flags hang on a halyard (a thin vertical rope) at the right. Ends in the 6px red line.
-- **Sign-in.** The word Dockyard fills the hull, each letter under its own flag. This is where people
-  learn what the flags on the other pages mean.
-- **Sea.** Thirteen broken lines, the way old sea charts engraved water. Only on pages without work on
-  them: signing in, no teams yet, an address with nothing behind it. It takes the space that is left
-  under the text, never the space behind it.
-- **List.** Rows separated by lines, no boxes. A row under the mouse turns `--deck`. A row that is being edited opens in place on
-  `--deck`. No pop-ups: the person keeps seeing what they are changing.
-- **Main button.** Ink with deck-coloured text, `--muted` under the mouse. At most one per form.
-- **Quiet button.** `--edge` outline, no fill, `--line` under the mouse.
-- **Danger button.** Filled red, only for the last step of a removal. The step that leads there is
-  a quiet button with danger text.
-- **Field.** Label above, hint below the label, error below the field with an icon and words.
-  Examples go in the hint, never in the field as grey text.
-- **Role choice.** Three radio buttons, each with a sentence that says what the role allows. Never
-  a menu that saves by itself.
-- **Status line.** A bar at the bottom edge that says what just happened. It stays until the next
-  action or until it is dismissed, because some people read slowly.
-- All controls are at least 44px high with 6px corners. The focus ring is 3px, 2px away from the
-  control, `--link` on the page and white on the hull.
+- **Sidebar.** The logo, the search, the pages, the teams, how Dockyard is doing, and you. One mark
+  glides to whatever is under the pointer.
+- **Window.** The page lies in it, one step lighter than the ground.
+- **Hero.** The yard fills the top of a page. In front of it stand the headline, one sentence and at
+  most one button. The headline of the overview is the most urgent thing in this order: Dockyard does
+  not answer, the sign-in service is silent, there is no team, a team has no maintainer, nothing.
+- **Surface.** Panels, windows and menus use `--panel`: from `--panel-a` to `--panel-b`, with the plain
+  `--panel-b` underneath. High contrast mode takes gradients away. A surface that is only a gradient
+  then turns to glass, with one text shining through another.
+- **Panel.** A title on the left, its key or a short note on the right, then the content up to both
+  edges. Never a panel inside a panel.
+- **Row.** A line above it, no box. A row that leads somewhere is a link as a whole.
+- **Chart.** Eight weeks, one block per change, a line between the older and the newer four. Every
+  number above it is a button that shows only this kind. The same numbers are there as a table.
+- **Feed.** Who, what, when. A new line comes in at the top and pushes the others down.
+- **Buttons.** Round. The main one is `--ink`, the quiet one has an edge, and `--bad` is only for the
+  last step of taking something away. Icons without words have a name for screen readers.
+- **Field.** Label above, hint or error below, never both. An error has an icon and says how to
+  repair it.
+- **Role.** A button that opens three choices. Choosing one saves it at once, and the status line
+  says so. It asks first if somebody would lose the last say in a team, or lock themself out.
+- **Window above the page.** For a question, for a new team and for the search. It starts on the
+  harmless answer or the first field. Escape closes it, and the focus returns to where it was.
+- **Status line.** Says what has just happened. Good news leaves after seven seconds, but not from
+  under the pointer. Bad news stays until somebody dismisses it.
+- **Tip.** For a name or a number behind something small. Never the only place where something is said.
 
-Every control has: normal, hover, focus, pressed, busy, error. A busy button keeps its place and
-its focus, says what it is doing, and ignores a second click.
+| Size                                          | Value                                 |
+| --------------------------------------------- | ------------------------------------- |
+| Height of buttons                             | 5rem, 4rem, 3.4rem                    |
+| Height of fields                              | 4.2rem, 3.4rem for the role in a row  |
+| Buttons with only an icon                     | 3.6rem, 3.2rem, 2.6rem in a row       |
+| Rows                                          | 5.4rem, 6.2rem with a second line     |
+| Corners of the window and windows above it    | 2.2rem                                |
+| Corners of panels, menus, fields              | 1.8rem, 1.4rem, 1.1rem                |
+| Focus ring                                    | 2px, 2px away, `--brand`              |
 
 ## 5. Layout
 
-- Content is at most 68rem wide, everything aligned to the same left edge.
-- Spacing steps: 4, 8, 12, 16, 24, 32, 48, 64px. More space above a heading than below it.
-- Wide screens: the list on the left, the form that adds to it on the right (20rem). Under 56rem
-  the form moves below the list.
+- The sidebar is 25.2rem wide, the window takes the rest and keeps 1rem distance from the edges.
+- A hero is at least 50rem high, 36rem on a team's page. The words are at most 41rem wide, and the
+  yard measures them, so a container never stands behind a sentence.
+- Below it a wide column and one of 35.2rem, 1.6rem apart, 2.4rem from the edge.
+- The activity page is a single column of at most 92rem.
 
 ## 6. Depth and movement
 
-No shadows, no gradients, no blur. Depth comes from the hull, the sea and the deck. Only the flags
-have light and shade, because cloth has folds.
+Depth comes from light: ground, window and panel are one step lighter each. Only what lies above the
+page has a shadow. No frosted glass, no glowing edges.
 
-Something moves for one of two reasons: it would move in a dockyard, or the person just changed it and
-should see where it went. Nothing loops. Whatever starts by itself is at rest within five seconds,
-because movement beside a text makes it hard to read for some people (WCAG 2.2.2).
+Something moves for one of three reasons: the page has just arrived, a person has changed something
+and should see where it went, or it would move in a dockyard. **Whatever starts by itself is at rest
+within five seconds**, because movement next to a text makes it hard to read for some people
+(WCAG 2.2.2), and because a dashboard stays open all day.
 
-| What moves                                  | When                                      | How long                        |
-| ------------------------------------------- | ----------------------------------------- | ------------------------------- |
-| Flags are hoisted                           | sign-in page opens, a team is being named | 220ms, 45ms apart               |
-| Flags fly in the wind                       | once hoisted, and under the mouse         | 4s, then soft folds stay        |
-| The sea drifts                              | its page opens                            | 4.8s, once                      |
-| Flags travel between the list and the rope  | going to a team and back                  | 460ms, 50ms apart               |
-| The name on the hull changes                | going to another page                     | old one out 90ms, new one 240ms |
-| A row opens like a drawer, others make room | changing, adding or removing somebody     | 240ms                           |
-| A button gives way by 1px                   | pressed                                   | 80ms                            |
+| What moves                                   | When                                    | How long                        |
+| -------------------------------------------- | --------------------------------------- | ------------------------------- |
+| Words and panels arrive, 1.2rem upwards      | a page opens                            | 300ms, up to 150ms apart        |
+| The camera flies                             | to a team and back                      | 950ms                           |
+| The crane sets a container down and leaves   | a team was created                      | 1.2s and 1s                     |
+| The crane brings Dockyard's container        | the sign-in page opens                  | 1.5s, then 3.3s until it hangs still |
+| Dust drifts in the floodlight                | a page opens, the pointer is over the yard | 4.8s after the last of these |
+| The yard turns a little after the pointer    | the pointer is over the page            | follows it                      |
+| The goo                                      | the sun or the moon is pressed          | 2.1s, less on a phone           |
+| Blocks fall into the chart                   | another kind was chosen                 | 340ms, 24 to 30ms apart         |
+| Digits roll                                  | a number has changed                    | 400ms                           |
+| A new line in a feed pushes the others down  | something happened                      | 360ms                           |
+| A person comes into or leaves a list         | added or removed                        | 260ms                           |
+| Windows above the page                       | opened, closed                          | 200ms (menu 280ms), 130ms       |
+| A button gives way to 97%                    | pressed                                 | 120ms                           |
 
-- With reduced motion switched on, nothing moves at all. Without WebGL, the flags are flat.
-- Nobody waits for a movement. The page changes at once and only the picture catches up, so whatever
-  opens can be used from the first moment.
-- `src/wind.ts` draws the cloth, and `Glide.tsx` moves rows inside a page. React's `<ViewTransition>`
-  is only for going from one page to another: while the browser prepares one, React ignores every key
-  and click.
-- We use no animation library and no ready-made effects: they look like every other site that uses
-  them, and every library is code that somebody has to keep safe.
+- Everything that arrives uses `--out`: quick at first, then soft.
+- With reduced motion switched on, nothing moves at all. A test looks for it.
+- Nobody waits for a movement. During the goo a click ends it and still lands where it was meant to.
+- Without a graphics chip there is a still picture of the yard, and the theme simply changes.
+- `src/yard` draws the yard, `src/goo` the goo. Both are loaded after the page itself.
 
 ## 7. Words
 
-- Say what happened and what to do next: "Payments already has bob@example.com. Change their role
-  in the list."
+- Say what happened and what to do next: "Max is already in Payments."
 - A button names its result ("Add to Payments"), and the status line repeats it ("Added ...").
+- The other button names the harmless choice: "Keep Max", not "Cancel", wherever something would be lost.
 - Sentence case. No exclamation marks, no "oops", no apologies.
-- An empty list explains how it gets filled.
 - Nobody's pronouns are known: use the name or "they".
+- Never invent a number to fill a space.
 
 ## 8. Do and do not
 
-| Do                                                   | Do not                                 |
-| ---------------------------------------------------- | -------------------------------------- |
-| Put the team's name next to its flags                | Use a flag as a button or as a warning |
-| Say which team in every sentence that changes access | "Are you sure?"                        |
-| Show a viewer who can help them                      | Show controls that will be refused     |
-| Keep what was typed when saving fails                | Clear a form after an error            |
-| Test with a 100 character team name                  | Cut names off with dots                |
-| Move things to show what changed                     | Add an effect because it looks nice    |
+| Do                                                   | Do not                                        |
+| ---------------------------------------------------- | --------------------------------------------- |
+| Put the team's name next to its container            | Use a paint as a warning                      |
+| Say which team in every sentence that changes access | "Are you sure?"                               |
+| Show a viewer who can help them                      | Show controls that will be refused            |
+| Keep what was typed when saving fails                | Clear a form after an error                   |
+| Test with a name of 100 characters                   | Rows of identical cards with a number in each |
+| Move things to show what changed                     | Add an effect because it looks nice           |
+| Give a title and then the content                    | Small labels in capitals above a title        |
 
-## 9. Checks before merging a page
+## 9. Small windows
 
-Light and dark, 360px and 1280px wide, 200% zoom, keyboard only, reduced motion, a slow answer, a
-failed answer, an empty list. `npm run e2e` runs the automatic part.
+The page looks at the width of its own window, not of the screen.
+
+| Narrower than | What changes                                                                     |
+| ------------- | -------------------------------------------------------------------------------- |
+| 980px         | the narrow column moves below the wide one                                       |
+| 900px, screen | the sidebar becomes a menu                                                       |
+| 860px         | the words get the whole width, the yard stands below them                        |
+| 760px, screen | windows above the page have one column, the eight colours stand in two rows of four |
+| 760px, screen | signing in shows the yard above the words                                        |
+| 640px         | one column: teams or people first, then what is new                              |
+| 380px, screen | "New team" is only a plus                                                        |
+| 360px         | the role moves below the name                                                    |
+
+## 10. Before merging a page
+
+Look at it at night and by day, 320px and 1280px wide, at 200% zoom, with the keyboard only, with
+reduced motion, in high contrast (Windows calls it a contrast theme), with a slow answer, a failed
+answer and an empty list. `npm test` and `npm run e2e` check most of this, but not whether it looks
+good.

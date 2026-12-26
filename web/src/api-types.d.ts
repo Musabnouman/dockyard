@@ -66,6 +66,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Services */
+        get: operations["services_api_services_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -142,6 +159,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description Everything here is counted over the teams this person may see, and over no others.
+         */
+        get: operations["overview_api_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Changes
+         * @description What happened in the teams I may see, newest first.
+         *
+         *     A team I may not see and a team that does not exist look the same: nothing happened there.
+         */
+        get: operations["changes_api_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teams": {
         parameters: {
             query?: never;
@@ -191,9 +250,6 @@ export interface paths {
         /**
          * Set Member
          * @description Make sure this person is in the team with this role; run it twice, same result.
-         *
-         *     Someone new to Dockyard is invited by this. That is safe for a maintainer to do: an
-         *     invitation only helps people who can already sign in at the company's identity provider.
          */
         put: operations["set_member_api_teams__slug__members_put"];
         post?: never;
@@ -224,6 +280,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Action
+         * @description What the log of changes can say.
+         * @enum {string}
+         */
+        Action: "team_created" | "member_added" | "role_changed" | "member_removed";
+        /** ChangeOut */
+        ChangeOut: {
+            /** Id */
+            id: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            action: components["schemas"]["Action"];
+            actor: components["schemas"]["PersonOut"];
+            /** Team Slug */
+            team_slug: string;
+            /** Team Name */
+            team_name: string;
+            person: components["schemas"]["PersonOut"] | null;
+            old_role: components["schemas"]["Role"] | null;
+            new_role: components["schemas"]["Role"] | null;
+        };
+        /** CountOut */
+        CountOut: {
+            /** Team */
+            team: string;
+            action: components["schemas"]["Action"];
+            /** Count */
+            count: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -231,6 +320,11 @@ export interface components {
         };
         /** MeOut */
         MeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Email */
             email: string;
             /** Display Name */
@@ -260,6 +354,32 @@ export interface components {
             role: components["schemas"]["Role"];
             /** Has Signed In */
             has_signed_in: boolean;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+        };
+        /** OverviewOut */
+        OverviewOut: {
+            /** People */
+            people: number;
+            /** Waiting */
+            waiting: components["schemas"]["WaitingOut"][];
+            /** Teams */
+            teams: components["schemas"]["TeamSummaryOut"][];
+            /** Weeks */
+            weeks: components["schemas"]["WeekOut"][];
+        };
+        /** PersonOut */
+        PersonOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * Role
@@ -267,13 +387,42 @@ export interface components {
          * @enum {string}
          */
         Role: "viewer" | "developer" | "maintainer";
+        /**
+         * ServicesOut
+         * @description For the overview page. Milliseconds are how long an answer took, null means there was none.
+         */
+        ServicesOut: {
+            /** Version */
+            version: string;
+            /** Environment */
+            environment: string;
+            /**
+             * Running Since
+             * Format: date-time
+             */
+            running_since: string;
+            /** Database Ms */
+            database_ms: number;
+            /** Sign In Ms */
+            sign_in_ms: number | null;
+        };
         /** TeamDetailOut */
         TeamDetailOut: {
             /** Slug */
             slug: string;
             /** Name */
             name: string;
+            /** Color */
+            color: number;
             my_role: components["schemas"]["Role"] | null;
+            /** Has Maintainer */
+            has_maintainer: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["PersonOut"] | null;
             /** Members */
             members: components["schemas"]["MemberOut"][];
         };
@@ -283,6 +432,10 @@ export interface components {
             slug: string;
             /** Name */
             name: string;
+            /** Maintainer */
+            maintainer: string;
+            /** Color */
+            color?: number | null;
         };
         /** TeamMembershipOut */
         TeamMembershipOut: {
@@ -298,7 +451,46 @@ export interface components {
             slug: string;
             /** Name */
             name: string;
+            /** Color */
+            color: number;
             my_role: components["schemas"]["Role"] | null;
+            /** Has Maintainer */
+            has_maintainer: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** TeamSummaryOut */
+        TeamSummaryOut: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Color */
+            color: number;
+            my_role: components["schemas"]["Role"] | null;
+            /** Has Maintainer */
+            has_maintainer: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** People */
+            people: number;
+            /** Faces */
+            faces: string[];
+            /** Maintainers */
+            maintainers: number;
+            /** Developers */
+            developers: number;
+            /** Viewers */
+            viewers: number;
+            /** Last Change */
+            last_change: string | null;
+            lost_maintainer: components["schemas"]["ChangeOut"] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -312,6 +504,31 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * WaitingOut
+         * @description Somebody who was added to teams but has never signed in.
+         */
+        WaitingOut: {
+            /** Name */
+            name: string;
+            /** Teams */
+            teams: string[];
+        };
+        /** WeekOut */
+        WeekOut: {
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            /** Changes */
+            changes: components["schemas"]["CountOut"][];
         };
     };
     responses: never;
@@ -384,6 +601,26 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    services_api_services_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicesOut"];
                 };
             };
         };
@@ -475,6 +712,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    overview_api_overview_get: {
+        parameters: {
+            query?: {
+                utc_offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    changes_api_changes_get: {
+        parameters: {
+            query?: {
+                /** @description only changes in this team */
+                team?: string | null;
+                /** @description only this kind of change */
+                action?: components["schemas"]["Action"] | null;
+                /** @description only lines older than this id */
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

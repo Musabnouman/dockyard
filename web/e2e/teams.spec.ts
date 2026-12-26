@@ -3,38 +3,49 @@ import { newTeam, test } from "./people";
 
 test("the first day of a team, from its creation to somebody leaving", async ({ visit }) => {
   const [carol, bob, dave] = await Promise.all([visit("carol"), visit("bob"), visit("dave")]);
-  const address = `ship-${crypto.randomUUID()}`.slice(0, 20);
+  const slug = `ship-${crypto.randomUUID()}`.slice(0, 20);
+  const name = `Ship ${slug.slice(5, 9)}`; // only this run has it, also when a run is repeated
 
-  await carol.getByLabel("Name").fill("Shipping");
-  await carol.getByLabel("Address").fill(address);
+  await carol.locator(".bar").getByRole("button", { name: "New team" }).click();
+  await carol.getByLabel("Name", { exact: true }).fill(name);
+  await carol.getByLabel("Address").fill(slug);
+  await carol.getByLabel("First maintainer").fill("bob@example.com");
   await carol.getByRole("button", { name: "Create team" }).click();
-  await expect(carol).toHaveURL(`/teams/${address}`);
-  await carol.getByLabel("Email").fill("bob@example.com");
-  await carol.getByRole("radio", { name: "Maintainer" }).check();
-  await carol.getByRole("button", { name: "Add to Shipping" }).click();
-  await expect(carol.getByRole("status")).toContainText("Added bob@example.com to Shipping");
+  await expect(carol.getByRole("status")).toContainText(
+    `Created ${name}. Its maintainer is bob@example.com.`,
+  );
+  const link = carol.getByRole("navigation").getByRole("link", { name });
+  await expect(link).toHaveAttribute("href", `/teams/${slug}`);
 
-  await bob.goto(`/teams/${address}`);
+  await bob.goto(`/teams/${slug}`);
   await bob.getByLabel("Email").fill("dave@example.com");
-  await bob.getByRole("button", { name: "Add to Shipping" }).click();
-  await bob.getByRole("button", { name: "Change Dave" }).click();
-  const members = bob.getByRole("list", { name: "Members" });
-  await members.getByRole("radio", { name: "Developer" }).check();
-  await members.getByRole("button", { name: "Save role" }).click();
-  await expect(bob.getByRole("status")).toContainText("Dave is now a developer in Shipping.");
+  await bob.getByRole("button", { name: `Add to ${name}` }).click();
+  await expect(bob.getByRole("status")).toContainText(`Added dave@example.com to ${name}`);
+  await bob.getByRole("combobox", { name: "Role of Dave" }).click();
+  await bob.getByRole("option", { name: "Developer" }).click();
+  await expect(bob.getByRole("status")).toContainText(`Dave is now developer in ${name}.`);
 
   await dave.reload();
-  await dave.getByRole("link", { name: "Shipping" }).click();
-  await expect(dave.getByText("You are a developer here.")).toBeVisible();
+  await dave.getByRole("navigation").getByRole("link", { name }).click();
   await expect(dave.getByText("To change who is in this team, ask Bob.")).toBeVisible();
-  await expect(dave.getByRole("button", { name: /Change|Add/ })).toHaveCount(0);
+  await expect(dave.getByRole("main").getByRole("combobox")).toHaveCount(0);
+  await expect(dave.getByRole("button", { name: /Add|Remove|Leave/ })).toHaveCount(0);
 
-  await bob.getByRole("button", { name: "Change Dave" }).click();
-  await members.getByRole("button", { name: "Remove from team" }).click();
-  await members.getByRole("button", { name: "Remove Dave" }).click();
-  await expect(bob.getByRole("status")).toContainText("Removed Dave from Shipping.");
+  await bob.getByRole("button", { name: "Remove Dave" }).click();
+  await bob.getByRole("alertdialog").getByRole("button", { name: "Remove Dave" }).click();
+  await expect(bob.getByRole("status")).toContainText(`Removed Dave from ${name}.`);
   await dave.reload();
   await expect(dave.getByRole("heading", { name: "No such team" })).toBeVisible();
+
+  // Nobody typed this in: the API writes it down together with every change.
+  const log = bob.getByRole("region", { name: "What happened here" }).getByRole("listitem");
+  await expect(log).toHaveText([
+    /You removed Dave/,
+    /You made Dave developer/,
+    /You added Dave as viewer/,
+    /Carol added you as maintainer/,
+    /Carol created the team/,
+  ]);
 });
 
 test("hiding a button is not security: the API refuses as well", async ({ visit }) => {

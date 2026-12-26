@@ -1,25 +1,28 @@
 import { expect } from "@playwright/test";
 import { signIn, test } from "./people";
 
-for (const [name, payments, search] of [
-  ["alice", "Developer", null],
-  ["bob", null, "Maintainer"],
-  ["carol", "Not a member", "Not a member"], // a platform admin sees every team
-  ["dave", "Developer", "Viewer"],
-]) {
+for (const [name, ...teams] of [
+  ["alice", "Mobile Viewer", "Payments Developer"],
+  ["bob", "Checkout Viewer", "Platform Developer", "Search Maintainer"],
+  // A platform admin sees every team without being in one.
+  ["carol", "Checkout", "Data", "Mobile", "Payments", "Platform", "Search"],
+  ["dave", "Mobile Viewer", "Payments Developer", "Search Viewer"],
+] as const) {
   test(`${name} signs in and sees the right teams with the right role`, async ({ visit }) => {
-    const page = await visit(name as string);
-    // Other tests add these people to teams of their own, so look at these two teams only.
-    const row = (team: string) => page.getByRole("listitem").filter({ hasText: team });
-    await expect(row("Payments")).toHaveText(payments ? [`Payments${payments}`] : []);
-    await expect(row("Search")).toHaveText(search ? [`Search${search}`] : []);
+    const page = await visit(name);
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    // Other tests add these people to teams of their own, so look at the teams of the demo only.
+    const found = page.getByRole("option", {
+      name: /^(Checkout|Data|Mobile|Payments|Platform|Search)/,
+    });
+    await expect(found).toHaveText([...teams], { useInnerText: true });
   });
 }
 
-test("eve has an account but no invitation, so Dockyard refuses her", async ({ visit }) => {
+test("eve has an account but is in no team, so Dockyard refuses her", async ({ visit }) => {
   const page = await visit();
   await signIn(page, "eve");
-  await expect(page.getByRole("alert")).toContainText("no invitation to Dockyard");
+  await expect(page.getByRole("alert")).toContainText("nobody has added it to a team");
   expect((await page.request.get("/api/me")).status()).toBe(401);
 });
 
@@ -42,9 +45,10 @@ test("a link to a team survives signing in", async ({ visit }) => {
 
 test("after signing out, Back shows nothing", async ({ visit }) => {
   const page = await visit("bob");
-  await page.getByRole("link", { name: "Search" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Search" }).click();
   await expect(page.getByText("dave@example.com")).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: /^Bob/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");
   await page.goBack();
   await expect(page).toHaveURL("/sign-in");

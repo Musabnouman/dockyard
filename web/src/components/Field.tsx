@@ -1,6 +1,15 @@
-import { type InputHTMLAttributes, useEffect, useId, useRef } from "react";
+import {
+  type InputHTMLAttributes,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
+import { Icon } from "./Icon";
 
 type Props = InputHTMLAttributes<HTMLInputElement> & {
+  ref?: Ref<HTMLInputElement>;
   label: string;
   hint?: string;
   error?: string;
@@ -12,33 +21,41 @@ export function Field({ label, hint, error, ...input }: Props) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {hint && (
-        <p className="hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
       <input
         id={id}
+        className="in"
         aria-describedby={`${id}-hint ${id}-error`}
         aria-invalid={Boolean(error)}
         autoComplete="off"
         spellCheck={false}
         {...input}
       />
+      {hint && !error && (
+        <p className="hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
       {error && (
-        <p className="error" id={`${id}-error`}>
-          <Warning /> {error}
+        <p className="hint hint-bad" id={`${id}-error`}>
+          <Icon name="circle-alert" size={14} width={2} />
+          {error}
         </p>
       )}
     </div>
   );
 }
 
-export function Warning() {
+/** What went wrong with the whole form, not with one field. */
+export function FormProblem({ children }: { children: ReactNode }) {
   return (
-    <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M10 2 19 18H1zM9 8v5h2V8zm0 6.5v2h2v-2z" fill="currentColor" fillRule="evenodd" />
-    </svg>
+    <div role="alert">
+      {children && (
+        <p className="hint hint-bad">
+          <Icon name="circle-alert" size={14} width={2} />
+          {children}
+        </p>
+      )}
+    </div>
   );
 }
 

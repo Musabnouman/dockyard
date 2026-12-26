@@ -1,1 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><title>Dockyard</title><path fill="#ffd100" d="M0 30h240v180H0z"/><path fill="#005eb8" d="M0 66h240v108H0z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>Dockyard</title><rect x="2" y="6" width="28" height="20" rx="3" fill="#ff7a2f"/><path d="M8.2 10v12M13.4 10v12M18.6 10v12M23.8 10v12" stroke="#7c2f06" stroke-width="2" stroke-linecap="round"/></svg>

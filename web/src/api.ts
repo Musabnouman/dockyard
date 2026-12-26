@@ -1,7 +1,7 @@
 /** Everything the pages ask of the Dockyard API. */
 
 import createClient from "openapi-fetch";
-import type { components, paths } from "./api-types";
+import type { components, operations, paths } from "./api-types";
 
 type Schemas = components["schemas"];
 export type Role = Schemas["Role"];
@@ -9,6 +9,13 @@ export type Me = Schemas["MeOut"];
 export type Team = Schemas["TeamOut"];
 export type TeamDetail = Schemas["TeamDetailOut"];
 export type Member = Schemas["MemberOut"];
+export type Person = Schemas["PersonOut"];
+export type Change = Schemas["ChangeOut"];
+export type Action = Schemas["Action"];
+export type Overview = Schemas["OverviewOut"];
+export type TeamSummary = Schemas["TeamSummaryOut"];
+export type Week = Schemas["WeekOut"];
+export type Services = Schemas["ServicesOut"];
 
 /** The API refused, or did not answer at all (status 0). */
 export class ApiProblem extends Error {
@@ -33,6 +40,21 @@ async function ask<T>(call: Promise<{ data?: T; response: Response }>): Promise<
 }
 
 export const getMe = () => ask(client.GET("/api/me"));
+
+export const getServices = () => ask(client.GET("/api/services"));
+
+/** A day starts at midnight where the reader is, so the API has to know how far that is from UTC. */
+export const getOverview = () =>
+  ask(
+    client.GET("/api/overview", {
+      params: { query: { utc_offset: -new Date().getTimezoneOffset() } },
+    }),
+  );
+
+type Wanted = NonNullable<operations["changes_api_changes_get"]["parameters"]["query"]>;
+
+/** What happened in the teams I may see, the newest first. */
+export const getChanges = (query: Wanted) => ask(client.GET("/api/changes", { params: { query } }));
 
 export const getTeams = () => ask(client.GET("/api/teams"));
 

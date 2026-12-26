@@ -7,7 +7,7 @@ A self-hosted internal developer platform on Kubernetes. Every release is checke
   <img src="docs/images/overview-day.webp" alt="The overview: a yard with one container per team, the headline Payments has no maintainer, a chart of the changes in the last eight weeks and the latest activity">
 </picture>
 
-> **Status:** early development. What works today: a local cluster that deploys whatever git says, and a web UI where people sign in with their company account, see which team needs somebody, manage people and roles, and read who changed what. The sections below describe the full design; the roadmap table shows what actually works.
+> **Status:** early development. What works today: one command starts Dockyard in a Kubernetes cluster on your computer. People sign in with their company account, see which team needs somebody, manage people and roles, and read who changed what. The cluster does what git says, and every hour it makes a backup and tests it. The sections below describe the full design; the roadmap table shows what actually works.
 
 ## The problem
 
@@ -51,7 +51,7 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 |---|---|---|
 | 0 | Setup: tools, local cluster, registry access | done |
 | 1 | GitOps base: a change in git changes the cluster | done |
-| 2 | Control plane: sign-in, teams, roles | in progress: API, database, sign-in, permissions and web UI done; next, Dockyard runs in its own cluster, with backups |
+| 2 | Control plane: sign-in, teams, roles | in progress: API, database, sign-in, permissions, web UI, own cluster and backups done; next, everything a new contributor needs |
 | 3 | Build and deploy to staging, with rollback | planned |
 | 4 | Team isolation | planned |
 | 5 | Release passport enforced at admission | planned |
@@ -61,37 +61,54 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 | 9 | Model stamp: signed and scanned ML models | planned |
 | 10 | Backups, disaster-recovery drill, sample helpdesk app with an ML model, end-to-end demo | planned |
 
-## Run it locally
+## Run it
 
-Tested on Windows 10 with Docker Desktop (WSL2 backend, 10 GB memory limit for WSL).
-
-Requirements: Docker Desktop, k3d 5.9, Helm 4, kubectl, the GitHub CLI (`gh`, logged in with admin rights on the repository for the one-time deploy key) and OpenSSH (`ssh-keygen`).
+You need [Docker](https://docs.docker.com/get-started/get-docker/) 28 or newer, [k3d](https://k3d.io) 5.9, [kubectl](https://kubernetes.io/docs/tasks/tools/), [Helm](https://helm.sh) 4 and [uv](https://docs.astral.sh/uv/), and about 3 GB of free memory.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\dev-up.ps1
+git clone https://github.com/Musabnouman/dockyard.git
+cd dockyard
+uv run scripts/cluster.py up
 ```
 
-The script is safe to re-run. It:
+Then open http://dockyard.localhost:8080 and sign in as `carol@example.com` with the password `dockyard-demo`. Carol is the platform admin; `alice`, `bob` and `dave` see less. Everything stays on your computer: the cluster only listens on 127.0.0.1.
 
-1. pulls every image by its pinned digest, once; later runs reuse Docker's cache;
-2. creates the cluster from `infra/k3d/cluster.yaml`;
-3. copies the application images into every node, so the cluster never downloads them;
-4. installs Argo CD with `platform/argocd/values.yaml`;
-5. on the first run, creates a read-only deploy key for this repository and gives Argo CD the private half (stored outside the repository);
-6. applies `gitops/root.yaml`. From then on, Argo CD deploys whatever is in `gitops/` on `main`.
+| `uv run scripts/cluster.py ...` | What it does |
+|---|---|
+| `up` | Creates the cluster, or brings it up to date. Safe to run again |
+| `backup` | Makes a backup now |
+| `restore` | Shows the backups and puts the one you choose back |
+| `password` | Shows the password for Argo CD, http://argocd.localhost:8080 (user `admin`) |
+| `down` | Makes a last backup, then deletes the cluster |
 
-Then open:
+`k3d cluster stop dockyard` frees the memory, `k3d cluster start dockyard` continues where you left off.
 
-- the hello app: http://hello.localhost:8080
-- Argo CD: http://argocd.localhost:8080 (user `admin`, password from `scripts\argocd-password.ps1`)
+So far this is tested on Windows 10 with Docker Desktop. The script is written for macOS and Linux as well; reports are welcome.
 
-Pause the cluster to free memory with `k3d cluster stop dockyard` and resume it with `k3d cluster start dockyard`. Delete it with `scripts\dev-down.ps1`.
+### What "up" does
 
-Measured on this setup: a change pushed to `gitops/` reached the running app in 71 seconds with no manual command, and a manual change made in the cluster was reverted by Argo CD in about 2 seconds.
+1. It downloads every image by its digest, the fingerprint of its content. A tag such as `18.7` can be moved to something else later, a digest cannot.
+2. It builds Dockyard from this folder: one image with the API and the pages.
+3. It creates a cluster with two nodes ([k3d](https://k3d.io): Kubernetes inside Docker) and copies the images into them, so that it also starts without internet.
+4. It makes the passwords, once. They exist only in the cluster and in `~/.dockyard`, never in git.
+5. It installs [Argo CD](https://argo-cd.readthedocs.io) and points it at [`gitops/`](gitops). From then on Argo CD keeps the cluster equal to the `main` branch of this repository: a push changes the cluster, and a change made by hand is undone.
+
+### Your data
+
+The database is the only thing in Dockyard that cannot be built again, so it gets the most care.
+
+- **The data outlives the program.** The database runs in a pod, its files are in a volume. If the pod dies, the next one continues with the same files.
+- **A backup is not a backup until it has been restored.** Every hour a job copies the database into a file, loads that file into a second, empty PostgreSQL, copies that one too, and compares the two copies letter by letter. If anything differs, the file is thrown away and the job fails.
+- **Backups are outside the cluster**, in `~/.dockyard/backups`. Deleting the cluster does not touch them. The last 48 are kept, and one per day for the 30 days before.
+- **Restoring never destroys anything.** The backup is loaded next to the database in use and brought up to date, then the two change names. The old one stays until you delete it.
+- **Every program has its own database login.** The API can change rows, but it cannot drop a table or rewrite the log of changes. The backup job can read and nothing else.
+- **Nobody else can reach it.** Network policies close every connection that is not on a short list ([`network.yaml`](gitops/workloads/dockyard/network.yaml)).
+
+What this does not do: a backup every hour means that up to one hour of changes can be lost, and a backup on the same computer does not help when its disk breaks. Copy the folder somewhere else, too.
 
 ## Develop Dockyard
 
-You need Docker, [uv](https://docs.astral.sh/uv/), Node.js 22.12 or newer, and Google Chrome for the tests. The cluster above is only needed for work on deployments.
+You need Docker, uv, Node.js 22.12 or newer, and Google Chrome for the tests. The cluster above is only needed for work on deployments.
 
 ```powershell
 uv run scripts/dev.py
@@ -105,13 +122,11 @@ This starts PostgreSQL, a sign-in provider, the API and the web UI, with demo te
 | `--fresh` | Deletes all local data, also teams you made yourself, and starts with the demo company again |
 | `--services` | Only the database and the sign-in provider, for the API tests |
 
-So far this is tested on Windows only. The script is written for macOS and Linux as well; reports are welcome.
-
 ### Tests
 
 | What | Command |
 |---|---|
-| The API, against a real PostgreSQL | `uv run scripts/dev.py --services`, then in `api/`: `.\.venv\Scripts\python.exe -m pytest` |
+| The API and the backups, against a real PostgreSQL | `uv run scripts/dev.py --services`, then in `api/`: `.\.venv\Scripts\python.exe -m pytest` |
 | The pages in a real browser, with a pretend API | in `web/`: `npm test` |
 | Everything together, the way a person uses it: real sign-in, real database | in `web/`: `npm run e2e` |
 | Style and types | in `web/`: `npm run check`; in `api/`: `.\.venv\Scripts\python.exe -m ruff check ..` |

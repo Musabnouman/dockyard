@@ -34,27 +34,27 @@ The numbers are contrast ratios (WCAG 2.2) on the worst of the five surfaces a t
 Text needs 4.5. Edges of fields and the focus ring need 3. `tests/small-parts.test.tsx` calculates
 them from the style sheet, so a colour that is too weak fails the tests.
 
-| Token                    | Night                  | Day                    | Job                                                      | Night | Day  |
-| ------------------------ | ---------------------- | ---------------------- | -------------------------------------------------------- | ----- | ---- |
-| `--ground`               | `#0C0E10`              | `#D8DAD8`              | the sidebar, and around the window                       |       |      |
-| `--window`               | `#141618`              | `#E8E9E7`              | the page                                                 |       |      |
-| `--panel-a`, `--panel-b` | `#1F2326`, `#1A1D20`   | `#FDFDFC`, `#F7F7F5`   | a panel, from its upper to its lower edge                |       |      |
-| `--well`                 | `#111315`              | `#FFFFFF`              | inside of a field                                        |       |      |
-| `--raised`               | `#2A2F33`              | `#E6E8E6`              | chosen, or under the pointer                             |       |      |
-| `--face`                 | `#2A2F33`              | black, 9%              | circle behind somebody's first letter                    |       |      |
-| `--line`                 | white, 7.5%            | black, 10%             | lines between rows, never the only sign of anything      |       |      |
-| `--line-2`               | white, 15%             | black, 20%             | edges of buttons, menus and windows                      |       |      |
-| `--line-3`               | `#70787E`              | `#7E8589`              | edges of fields: an empty one has to be found            | 3.5   | 3.1  |
-| `--ink`                  | `#F4F5F5`              | `#15181A`              | text, main button                                        | 14.5  | 12.7 |
-| `--ink-2`                | `#AAB2B8`              | `#4B5359`              | explanations                                             | 7.4   | 5.6  |
-| `--ink-3`                | `#8B949B`              | `#565F66`              | names of columns, times, examples in fields              | 5.1   | 4.6  |
-| `--on-ink`               | `#141618`              | `#FFFFFF`              | text on `--ink`                                          | 16.6  | 17.8 |
-| `--brand`                | `#FF7A2F`              | `#C4470D`              | focus ring, edge of the field in use. Never text         | 6.1   | 3.5  |
-| `--good`                 | `#63CF9B`              | `#156B45`              | it works                                                 | 8.2   | 4.6  |
-| `--warn`                 | `#F2B84B`              | `#815400`              | somebody has to look at it                               | 8.8   | 4.7  |
-| `--bad`                  | `#FF8577`              | `#B3261E`              | errors, and the button that takes something away          | 6.7   | 4.7  |
-| `--on-bad`               | `#1D0A07`              | `#FFFFFF`              | text on `--bad`                                          | 8.1   | 6.5  |
-| `--veil`                 | `rgb(8 9 10 / 0.66)`   | `rgb(30 34 36 / 0.4)`  | over the page while a window is open                     |       |      |
+| Token                    | Night                | Day                   | Job                                                 | Night | Day  |
+| ------------------------ | -------------------- | --------------------- | --------------------------------------------------- | ----- | ---- |
+| `--ground`               | `#0C0E10`            | `#D8DAD8`             | the sidebar, and around the window                  |       |      |
+| `--window`               | `#141618`            | `#E8E9E7`             | the page                                            |       |      |
+| `--panel-a`, `--panel-b` | `#1F2326`, `#1A1D20` | `#FDFDFC`, `#F7F7F5`  | a panel, from its upper to its lower edge           |       |      |
+| `--well`                 | `#111315`            | `#FFFFFF`             | inside of a field                                   |       |      |
+| `--raised`               | `#2A2F33`            | `#E6E8E6`             | chosen, or under the pointer                        |       |      |
+| `--face`                 | `#2A2F33`            | black, 9%             | circle behind somebody's first letter               |       |      |
+| `--line`                 | white, 7.5%          | black, 10%            | lines between rows, never the only sign of anything |       |      |
+| `--line-2`               | white, 15%           | black, 20%            | edges of buttons, menus and windows                 |       |      |
+| `--line-3`               | `#70787E`            | `#7E8589`             | edges of fields: an empty one has to be found       | 3.5   | 3.1  |
+| `--ink`                  | `#F4F5F5`            | `#15181A`             | text, main button                                   | 14.5  | 12.7 |
+| `--ink-2`                | `#AAB2B8`            | `#4B5359`             | explanations                                        | 7.4   | 5.6  |
+| `--ink-3`                | `#8B949B`            | `#565F66`             | names of columns, times, examples in fields         | 5.1   | 4.6  |
+| `--on-ink`               | `#141618`            | `#FFFFFF`             | text on `--ink`                                     | 16.6  | 17.8 |
+| `--brand`                | `#FF7A2F`            | `#C4470D`             | focus ring, edge of the field in use. Never text    | 6.1   | 3.5  |
+| `--good`                 | `#63CF9B`            | `#156B45`             | it works                                            | 8.2   | 4.6  |
+| `--warn`                 | `#F2B84B`            | `#815400`             | somebody has to look at it                          | 8.8   | 4.7  |
+| `--bad`                  | `#FF8577`            | `#B3261E`             | errors, and the button that takes something away    | 6.7   | 4.7  |
+| `--on-bad`               | `#1D0A07`            | `#FFFFFF`             | text on `--bad`                                     | 8.1   | 6.5  |
+| `--veil`                 | `rgb(8 9 10 / 0.66)` | `rgb(30 34 36 / 0.4)` | over the page while a window is open                |       |      |
 
 **The eight paints.** The API stores only the number. The marks on the page need other shades by day
 than at night. The containers in the yard have one paint, and the light does the rest.
@@ -87,19 +87,19 @@ numbers and the word Dockyard. Never to labels or buttons.
 1rem is 10 pixels, and up to 11 in a wide window. Whoever chose a larger text size in the browser
 gets everything larger.
 
-| Use                                    | Size                               | Weight | Width | Line height |
-| -------------------------------------- | ---------------------------------- | ------ | ----- | ----------- |
-| Headline of the sign-in page           | 6.8rem, 4.6rem on phones           | 620    | 118%  | 1.03        |
-| Name of a team on its page             | 5.6rem, 4rem in a narrow window    | 620    | 118%  | 1.04        |
-| The same with more than 24 characters  | 3.4rem                             | 620    | 118%  | 1.15        |
-| Other headlines (`h1`)                 | 4.2rem, 3.2rem on phones           | 620    | 118%  | 1.1         |
-| Title of a window above the page       | 2.4rem                             | 620    | 114%  | 3rem        |
-| Large numbers                          | 2.6rem                             | 600    | 115%  | 3rem        |
-| The word Dockyard                      | 1.8rem, 2rem at sign-in            | 660    | 122%  | 2.4rem      |
-| Title of a panel (`h2`)                | 1.6rem                             | 600    | 106%  | 2.2rem      |
-| The sentence under a headline          | 1.55rem, 1.7rem at sign-in         | 450    | 100%  | 2.4rem      |
-| Text, fields, buttons                  | 1.45rem                            | 450, 600 for buttons and labels | 100% | 2.2rem |
-| Second voice                           | 1.3rem                             | 450    | 100%  | 1.8rem      |
+| Use                                   | Size                            | Weight                          | Width | Line height |
+| ------------------------------------- | ------------------------------- | ------------------------------- | ----- | ----------- |
+| Headline of the sign-in page          | 6.8rem, 4.6rem on phones        | 620                             | 118%  | 1.03        |
+| Name of a team on its page            | 5.6rem, 4rem in a narrow window | 620                             | 118%  | 1.04        |
+| The same with more than 24 characters | 3.4rem                          | 620                             | 118%  | 1.15        |
+| Other headlines (`h1`)                | 4.2rem, 3.2rem on phones        | 620                             | 118%  | 1.1         |
+| Title of a window above the page      | 2.4rem                          | 620                             | 114%  | 3rem        |
+| Large numbers                         | 2.6rem                          | 600                             | 115%  | 3rem        |
+| The word Dockyard                     | 1.8rem, 2rem at sign-in         | 660                             | 122%  | 2.4rem      |
+| Title of a panel (`h2`)               | 1.6rem                          | 600                             | 106%  | 2.2rem      |
+| The sentence under a headline         | 1.55rem, 1.7rem at sign-in      | 450                             | 100%  | 2.4rem      |
+| Text, fields, buttons                 | 1.45rem                         | 450, 600 for buttons and labels | 100%  | 2.2rem      |
+| Second voice                          | 1.3rem                          | 450                             | 100%  | 1.8rem      |
 
 Sentences stay under 70 characters per line. A name is cut with dots only where the whole one is one
 click away. An email address is never cut: its end says which company somebody belongs to.
@@ -133,15 +133,15 @@ click away. An email address is never cut: its end says which company somebody b
   under the pointer. Bad news stays until somebody dismisses it.
 - **Tip.** For a name or a number behind something small. Never the only place where something is said.
 
-| Size                                          | Value                                 |
-| --------------------------------------------- | ------------------------------------- |
-| Height of buttons                             | 5rem, 4rem, 3.4rem                    |
-| Height of fields                              | 4.2rem, 3.4rem for the role in a row  |
-| Buttons with only an icon                     | 3.6rem, 3.2rem, 2.6rem in a row       |
-| Rows                                          | 5.4rem, 6.2rem with a second line     |
-| Corners of the window and windows above it    | 2.2rem                                |
-| Corners of panels, menus, fields              | 1.8rem, 1.4rem, 1.1rem                |
-| Focus ring                                    | 2px, 2px away, `--brand`              |
+| Size                                       | Value                                |
+| ------------------------------------------ | ------------------------------------ |
+| Height of buttons                          | 5rem, 4rem, 3.4rem                   |
+| Height of fields                           | 4.2rem, 3.4rem for the role in a row |
+| Buttons with only an icon                  | 3.6rem, 3.2rem, 2.6rem in a row      |
+| Rows                                       | 5.4rem, 6.2rem with a second line    |
+| Corners of the window and windows above it | 2.2rem                               |
+| Corners of panels, menus, fields           | 1.8rem, 1.4rem, 1.1rem               |
+| Focus ring                                 | 2px, 2px away, `--brand`             |
 
 ## 5. Layout
 
@@ -161,21 +161,21 @@ and should see where it went, or it would move in a dockyard. **Whatever starts 
 within five seconds**, because movement next to a text makes it hard to read for some people
 (WCAG 2.2.2), and because a dashboard stays open all day.
 
-| What moves                                   | When                                    | How long                        |
-| -------------------------------------------- | --------------------------------------- | ------------------------------- |
-| Words and panels arrive, 1.2rem upwards      | a page opens                            | 300ms, up to 150ms apart        |
-| The camera flies                             | to a team and back                      | 950ms                           |
-| The crane sets a container down and leaves   | a team was created                      | 1.2s and 1s                     |
-| The crane brings Dockyard's container        | the sign-in page opens                  | 1.5s, then 3.3s until it hangs still |
-| Dust drifts in the floodlight                | a page opens, the pointer is over the yard | 4.8s after the last of these |
-| The yard turns a little after the pointer    | the pointer is over the page            | follows it                      |
-| The goo                                      | the sun or the moon is pressed          | 2.1s, less on a phone           |
-| Blocks fall into the chart                   | another kind was chosen                 | 340ms, 24 to 30ms apart         |
-| Digits roll                                  | a number has changed                    | 400ms                           |
-| A new line in a feed pushes the others down  | something happened                      | 360ms                           |
-| A person comes into or leaves a list         | added or removed                        | 260ms                           |
-| Windows above the page                       | opened, closed                          | 200ms (menu 280ms), 130ms       |
-| A button gives way to 97%                    | pressed                                 | 120ms                           |
+| What moves                                  | When                                       | How long                             |
+| ------------------------------------------- | ------------------------------------------ | ------------------------------------ |
+| Words and panels arrive, 1.2rem upwards     | a page opens                               | 300ms, up to 150ms apart             |
+| The camera flies                            | to a team and back                         | 950ms                                |
+| The crane sets a container down and leaves  | a team was created                         | 1.2s and 1s                          |
+| The crane brings Dockyard's container       | the sign-in page opens                     | 1.5s, then 3.3s until it hangs still |
+| Dust drifts in the floodlight               | a page opens, the pointer is over the yard | 4.8s after the last of these         |
+| The yard turns a little after the pointer   | the pointer is over the page               | follows it                           |
+| The goo                                     | the sun or the moon is pressed             | 2.1s, less on a phone                |
+| Blocks fall into the chart                  | another kind was chosen                    | 340ms, 24 to 30ms apart              |
+| Digits roll                                 | a number has changed                       | 400ms                                |
+| A new line in a feed pushes the others down | something happened                         | 360ms                                |
+| A person comes into or leaves a list        | added or removed                           | 260ms                                |
+| Windows above the page                      | opened, closed                             | 200ms (menu 280ms), 130ms            |
+| A button gives way to 97%                   | pressed                                    | 120ms                                |
 
 - Everything that arrives uses `--out`: quick at first, then soft.
 - With reduced motion switched on, nothing moves at all. A test looks for it.
@@ -208,16 +208,16 @@ within five seconds**, because movement next to a text makes it hard to read for
 
 The page looks at the width of its own window, not of the screen.
 
-| Narrower than | What changes                                                                     |
-| ------------- | -------------------------------------------------------------------------------- |
-| 980px         | the narrow column moves below the wide one                                       |
-| 900px, screen | the sidebar becomes a menu                                                       |
-| 860px         | the words get the whole width, the yard stands below them                        |
+| Narrower than | What changes                                                                        |
+| ------------- | ----------------------------------------------------------------------------------- |
+| 980px         | the narrow column moves below the wide one                                          |
+| 900px, screen | the sidebar becomes a menu                                                          |
+| 860px         | the words get the whole width, the yard stands below them                           |
 | 760px, screen | windows above the page have one column, the eight colours stand in two rows of four |
-| 760px, screen | signing in shows the yard above the words                                        |
-| 640px         | one column: teams or people first, then what is new                              |
-| 380px, screen | "New team" is only a plus                                                        |
-| 360px         | the role moves below the name                                                    |
+| 760px, screen | signing in shows the yard above the words                                           |
+| 640px         | one column: teams or people first, then what is new                                 |
+| 380px, screen | "New team" is only a plus                                                           |
+| 360px         | the role moves below the name                                                       |
 
 ## 10. Before merging a page
 

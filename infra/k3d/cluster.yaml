@@ -1,6 +1,5 @@
-# Local Kubernetes cluster for Dockyard development (k3d runs k3s inside Docker).
-#   Create: k3d cluster create --config infra/k3d/cluster.yaml
-#   Delete: k3d cluster delete dockyard
+# The local Kubernetes cluster (k3d runs k3s inside Docker). "scripts/cluster.py up" creates it and
+# also connects the folder for backups.
 apiVersion: k3d.io/v1alpha5
 kind: Simple
 metadata:
@@ -33,6 +32,13 @@ options:
   k3d:
     wait: true
     timeout: "300s"
+  k3s:
+    extraArgs:
+      # Saves memory. It only feeds "kubectl top"; Prometheus will do the measuring (phase 6).
+      - arg: --disable=metrics-server
+        nodeFilters:
+          - server:*
   kubeconfig:
     updateDefaultKubeconfig: true
-    switchCurrentContext: true
+    # Do not redirect every kubectl command on this computer to this cluster.
+    switchCurrentContext: false

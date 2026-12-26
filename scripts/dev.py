@@ -8,7 +8,7 @@
 The first two also take --fresh: throw the local data away and start with the demo company again.
 
 Needs Docker, uv and Node.js. Dockyard is always at http://127.0.0.1:8000. Safe to run again.
-The Kubernetes cluster (scripts/dev-up.ps1) is needed only for work on deployments.
+The Kubernetes cluster (scripts/cluster.py) is needed only for work on deployments.
 """
 
 import argparse
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 API, WEB = ROOT / "api", ROOT / "web"
 PYTHON = API / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 ENV_FILE = API / ".env"
-# Also read by scripts/dev-up.ps1, so the API can use the cluster's sign-in provider as well.
+# The cluster (scripts/cluster.py) uses the same one, so that either sign-in provider works.
 CLIENT_SECRET_FILE = Path.home() / ".dockyard" / "oidc-client-secret"
 
 DISCOVERY = "/.well-known/openid-configuration"
@@ -89,6 +89,15 @@ def answers(url: str) -> bool:
         return False
 
 
+def client_secret() -> str:
+    """What Dockyard shows the sign-in provider to prove who it is. Made once per computer."""
+    if not CLIENT_SECRET_FILE.exists():
+        CLIENT_SECRET_FILE.parent.mkdir(mode=0o700, exist_ok=True)
+        CLIENT_SECRET_FILE.touch(mode=0o600)
+        CLIENT_SECRET_FILE.write_text(secrets.token_hex(32))
+    return CLIENT_SECRET_FILE.read_text().strip()
+
+
 def prepare_settings() -> dict[str, str]:
     """Fill in whatever api/.env lacks. Every laptop gets its own random secrets."""
     lines = ENV_FILE.read_text().splitlines() if ENV_FILE.exists() else []
@@ -97,15 +106,11 @@ def prepare_settings() -> dict[str, str]:
         password = urlsplit(settings["DOCKYARD_DATABASE_URL"]).password
     else:
         password = secrets.token_hex(24)
-    if not CLIENT_SECRET_FILE.exists():
-        CLIENT_SECRET_FILE.parent.mkdir(exist_ok=True)
-        CLIENT_SECRET_FILE.touch(mode=0o600)
-        CLIENT_SECRET_FILE.write_text(secrets.token_hex(32))
     defaults = {
         "DOCKYARD_DATABASE_URL": DATABASE.format(password=password, name="dockyard"),
         "DOCKYARD_TEST_DATABASE_URL": DATABASE.format(password=password, name="dockyard_test"),
         "DOCKYARD_SESSION_SECRET": secrets.token_hex(32),
-        "DOCKYARD_OIDC_CLIENT_SECRET": CLIENT_SECRET_FILE.read_text().strip(),
+        "DOCKYARD_OIDC_CLIENT_SECRET": client_secret(),
     }
     missing = {name: value for name, value in defaults.items() if name not in settings}
     if missing:

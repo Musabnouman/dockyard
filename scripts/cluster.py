@@ -1,0 +1,428 @@
+"""Dockyard in a Kubernetes cluster of its own, on this computer: Windows, macOS or Linux.
+
+    uv run scripts/cluster.py up         create the cluster, or bring it up to date
+    uv run scripts/cluster.py backup     make a backup now (the cluster makes one every hour)
+    uv run scripts/cluster.py restore    put a backup back; asks which one
+    uv run scripts/cluster.py password   the password for Argo CD's own pages
+    uv run scripts/cluster.py down       make a last backup, then delete the cluster
+
+Needs Docker, k3d, kubectl and Helm. "up" is safe to run again: it repeats only what is missing.
+Backups are in ~/.dockyard/backups. Deleting the cluster does not touch them.
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
+
+from dev import CLIENT_SECRET_FILE, ROOT, client_secret, docker_runs, ignore_clicks, run
+
+NAME = "dockyard"
+HOME = CLIENT_SECRET_FILE.parent  # ~/.dockyard: what belongs to this computer and not into git
+BACKUPS = HOME / "backups"
+BACKUPS_IN_NODE = "/dockyard-backups"  # gitops/workloads/dockyard/backup.yaml looks there
+WORKLOAD = ROOT / "gitops" / "workloads" / "dockyard"
+
+# Every image, pinned by digest. A tag such as "v2.46.1" can be moved to other content later. A
+# digest is the fingerprint of the content itself, so it cannot. Docker downloads each one once.
+NODE_IMAGES = {  # k3d builds the cluster itself from these
+    "rancher/k3s:v1.35.5-k3s1": "2074403abe1bded11ef3dde09d457e13be8e0b64c218b1c4f8269b4565cfbc65",
+    "ghcr.io/k3d-io/k3d-proxy:5.9.0": (
+        "7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177"
+    ),
+    "ghcr.io/k3d-io/k3d-tools:5.9.0": (
+        "c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d"
+    ),
+}
+POD_IMAGES = {  # copied into every node, so that the cluster also starts without internet
+    "rancher/mirrored-pause:3.6": (
+        "74c4244427b7312c5b901fe0f67cbc53683d06f4f24c6faee65d4182bf0fa893"
+    ),
+    "rancher/mirrored-coredns-coredns:1.14.3": (
+        "b21d26b915e10acb5bc78715c1e8b6047ab2675389b2bcc18b3a6499d90e74c0"
+    ),
+    "rancher/mirrored-library-traefik:3.6.13": (
+        "34d5089d0b414945342848518b383f11f5b3a645504ed87b77ffeb9d683d0e48"
+    ),
+    "rancher/klipper-helm:v0.10.0-build20260513": (
+        "aa6dc50066508ce3940f511c318b810046c4f336c5c5edd3469c2f146a13731b"
+    ),
+    "rancher/klipper-lb:v0.4.17": (
+        "910944bb0bd94f060a82a56ca1ea1c577d3e49b3473a093a47a985f32e92d94a"
+    ),
+    "rancher/local-path-provisioner:v0.0.36": (
+        "1eba82e9c386038b4af6d69cca7519fac738c28c42735ed48ce70c882ad0d80f"
+    ),
+    "rancher/mirrored-library-busybox:1.37.0": (
+        "101b4afd76732482eff9b95cae5f94bcf295e521fbec4e01b69c5421f3f3f3e5"
+    ),
+    "quay.io/argoproj/argocd:v3.6.6": (
+        "f9e5538c04b2939ba54b4b880af4eeefd5cd8a87b4c64c8eb7bafb2e7fa057dc"
+    ),
+    "ecr-public.aws.com/docker/library/redis:8.6.4-alpine": (
+        "2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763"
+    ),
+    "ghcr.io/stefanprodan/podinfo:7.0.0": (
+        "c65807f0db417acb213e4e982c1be730f93a58f34a06ff5115c81b0fc0fa8ddf"
+    ),
+    "dexidp/dex:v2.46.1": "65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab",
+    "postgres:18.7-alpine": "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d",
+}
+ARGO_CHARTS = "https://argoproj.github.io/argo-helm"
+ARGO_CHART = "argo-cd-10.20.12.tgz"  # Argo CD v3.6.6
+ARGO_CHART_SHA256 = "f97db3ace770f5e137a21fe0faaa4b5b849276991c4062c1e88ace8b6c147d22"
+
+WELCOME = """
+Dockyard runs in its cluster: http://dockyard.localhost:8080
+
+  Sign in as alice, bob, carol (the platform admin) or dave @example.com, password dockyard-demo.
+  Argo CD, which keeps the cluster equal to git: http://argocd.localhost:8080
+  (user admin; "uv run scripts/cluster.py password" shows the password)
+
+  Free the memory:  k3d cluster stop dockyard      and on again:  k3d cluster start dockyard
+  Look inside:      kubectl --context k3d-dockyard -n dockyard get pods
+"""
+
+
+def step(text: str) -> None:
+    print(f"==> {text}", flush=True)
+
+
+def read(*command: str | Path, **options) -> str:
+    """Run a command and return what it prints."""
+    done = subprocess.run(
+        [str(part) for part in command],
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        **options,
+    )
+    if done.returncode != 0:
+        sys.exit(f"{' '.join(map(str, command[:6]))} ... failed:\n{done.stderr.strip()}")
+    return done.stdout
+
+
+# Always with the name of our cluster. Without it, kubectl would talk to whichever cluster was
+# used last on this computer, and that may be another project's.
+KUBECTL = ("kubectl", "--context", f"k3d-{NAME}")
+
+
+def exists(*what: str) -> bool:
+    return read(*KUBECTL, "get", *what, "--ignore-not-found", "--output=name").strip() != ""
+
+
+def put(thing: dict) -> None:
+    """Create this object in the cluster, or change it to be like this."""
+    apply = ("apply", "--server-side", "--force-conflicts", "--filename=-")
+    read(*KUBECTL, *apply, input=json.dumps(thing))
+
+
+def put_secret(namespace: str, name: str, **values: str) -> None:
+    put({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": namespace}})
+    keys = {key.replace("_", "-"): value for key, value in values.items()}
+    about = {"name": name, "namespace": namespace}
+    put({"apiVersion": "v1", "kind": "Secret", "metadata": about, "stringData": keys})
+
+
+def fetch_images(images: dict[str, str]) -> None:
+    for name, digest in images.items():
+        pinned = f"{name.rsplit(':', 1)[0]}@sha256:{digest}"
+        known = subprocess.run(
+            ["docker", "image", "inspect", pinned], check=False, capture_output=True
+        )
+        if known.returncode != 0:
+            run("docker", "pull", "--quiet", pinned)
+        run("docker", "tag", pinned, name)
+
+
+def full_name(image: str) -> str:
+    """The name inside the cluster: "postgres:18" is short for "docker.io/library/postgres:18"."""
+    host, slash, _ = image.partition("/")
+    if slash and ("." in host or ":" in host):
+        return image
+    return f"docker.io/{image}" if slash else f"docker.io/library/{image}"
+
+
+def images_in(node: str) -> dict[str, str]:
+    """Name and digest of every image that this node already has."""
+    lines = read("docker", "exec", node, "ctr", "-n", "k8s.io", "images", "list").splitlines()
+    return {line.split()[0]: line.split()[2] for line in lines[1:]}
+
+
+def copy_images(images: list[str], node: str) -> bool:
+    """Copy what the node lacks from Docker into the node. True if there was anything to copy."""
+    there = images_in(node)
+    digests = read("docker", "image", "inspect", "--format={{.Id}}", *images).split()
+    lacking = [
+        image
+        for image, digest in zip(images, digests, strict=True)
+        if there.get(full_name(image)) != digest
+    ]
+    if not lacking:
+        return False
+    print(f"    {node}: {', '.join(lacking)}", flush=True)
+    platform = read("docker", "version", "--format={{.Server.Os}}/{{.Server.Arch}}").strip()
+    save = subprocess.Popen(
+        ["docker", "save", f"--platform={platform}", *lacking], stdout=subprocess.PIPE
+    )
+    load = ["docker", "exec", "-i", node, "ctr", "-n", "k8s.io", "images", "import", "-"]
+    subprocess.run(load, stdin=save.stdout, stdout=subprocess.DEVNULL, check=True)
+    save.stdout.close()
+    save.wait()
+    # Trust the result, not the exit code.
+    if missing := {full_name(image) for image in lacking} - images_in(node).keys():
+        sys.exit(f"{node} still lacks {', '.join(sorted(missing))}")
+    return True
+
+
+def cluster_state() -> str:
+    """ "missing", "stopped" or "running"."""
+    for cluster in json.loads(read("k3d", "cluster", "list", "--output=json")):
+        if cluster["name"] == NAME:
+            nodes = cluster["nodes"]
+            return "running" if all(node["State"]["Running"] for node in nodes) else "stopped"
+    return "missing"
+
+
+def start_cluster() -> bool:
+    """True if the cluster is a new one."""
+    state = cluster_state()
+    if state != "running":
+        with socket.socket() as probe:
+            probe.settimeout(1)
+            if probe.connect_ex(("127.0.0.1", 8080)) == 0:
+                sys.exit(
+                    "Port 8080 is in use. If scripts/dev.py is running, stop it with Ctrl+C.\n"
+                    "If it is not, free the port with: docker stop dockyard-dev-sign-in-1"
+                )
+    if state == "missing":
+        BACKUPS.mkdir(parents=True, exist_ok=True)
+        BACKUPS.chmod(0o777)  # written by the backup job, which runs as another user
+        run(
+            *("k3d", "cluster", "create", "--config", ROOT / "infra" / "k3d" / "cluster.yaml"),
+            *("--volume", f"{BACKUPS}:{BACKUPS_IN_NODE}@server:*;agent:*"),
+        )
+        return True
+    if state == "stopped":
+        run("k3d", "cluster", "start", NAME)
+    if BACKUPS_IN_NODE not in read("docker", "inspect", f"k3d-{NAME}-server-0"):
+        sys.exit(
+            "This cluster is from before Dockyard made backups and has no folder for them.\n"
+            "Delete it and run this again: uv run scripts/cluster.py down --no-backup"
+        )
+    return False
+
+
+def install_argo_cd() -> None:
+    chart = HOME / ARGO_CHART
+    if not chart.exists():
+        name, version = re.fullmatch(r"(.+)-([\d.]+)\.tgz", ARGO_CHART).groups()
+        run("helm", "pull", name, "--repo", ARGO_CHARTS, "--version", version, "-d", HOME)
+    if hashlib.sha256(chart.read_bytes()).hexdigest() != ARGO_CHART_SHA256:
+        sys.exit(f"{chart} is not the file that Dockyard was tested with. Delete it and try again.")
+    read(
+        *("helm", "--kube-context", f"k3d-{NAME}", "upgrade", "--install", "argocd", chart),
+        *("--namespace", "argocd", "--create-namespace", "--wait", "--timeout", "10m"),
+        *("--values", ROOT / "platform" / "argocd" / "values.yaml"),
+    )
+
+
+def put_secrets() -> None:
+    put_secret("dex", "dex-client", client_secret=client_secret())
+    # Made once. The database stores its passwords in its volume when it starts for the first
+    # time, so new ones here would only lock Dockyard out.
+    if not exists("secret", "database", "--namespace", NAME):
+        who = ("postgres", "owner", "api", "backup")
+        put_secret(NAME, "database", **{name: secrets.token_hex(24) for name in who})
+    if not exists("secret", NAME, "--namespace", NAME):
+        put_secret(
+            NAME, NAME, oidc_client_secret=client_secret(), session_secret=secrets.token_hex(32)
+        )
+
+
+def dockyard_answers() -> bool:
+    """Ask the way a browser does. Not every system finds *.localhost by itself, so help a bit."""
+    request = urllib.request.Request(
+        "http://127.0.0.1:8080/readyz", headers={"Host": "dockyard.localhost:8080"}
+    )
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        return opener.open(request, timeout=5).status == 200
+    except OSError:
+        return False
+
+
+def not_ready() -> str:
+    """The pods that are still on their way, for somebody who is waiting."""
+    pods = json.loads(read(*KUBECTL, "get", "pods", "--all-namespaces", "--output=json"))["items"]
+    waiting = [
+        pod["metadata"]["name"]
+        for pod in pods
+        if pod["status"]["phase"] in ("Pending", "Running")
+        and not all(c["ready"] for c in pod["status"].get("containerStatuses", [{"ready": False}]))
+    ]
+    return ", ".join(waiting) or "Argo CD to read the repository"
+
+
+def wait_for_dockyard(minutes: int = 10) -> None:
+    deadline, said = time.monotonic() + minutes * 60, ""
+    while not dockyard_answers():
+        if time.monotonic() > deadline:
+            sys.exit(
+                f"Dockyard did not start within {minutes} minutes. What the cluster says:\n"
+                + read(*KUBECTL, "get", "applications", "--namespace=argocd")
+                + read(*KUBECTL, "get", "pods", "--all-namespaces")
+            )
+        if (now := not_ready()) != said:
+            print(f"    waiting for {now}", flush=True)
+            said = now
+        time.sleep(3)
+
+
+def up(_: argparse.Namespace) -> None:
+    step("Downloading what is missing")
+    fetch_images(NODE_IMAGES | POD_IMAGES)
+    step("Building Dockyard from this folder")
+    version = re.search(r"newTag: (\S+)", (WORKLOAD / "kustomization.yaml").read_text())[1]
+    image = f"{NAME}:{version}"
+    run("docker", "build", "--quiet", "--tag", image, ROOT)
+    step("Starting the cluster")
+    new = start_cluster()
+    step("Copying images into it")
+    with ThreadPoolExecutor() as both:  # the two nodes at the same time
+        nodes = [f"k3d-{NAME}-server-0", f"k3d-{NAME}-agent-0"]
+        list(both.map(lambda node: copy_images(list(POD_IMAGES), node), nodes))
+        changed = list(both.map(lambda node: copy_images([image], node), nodes))
+    step("Argo CD: from now on the cluster does what git says")
+    install_argo_cd()
+    put_secrets()
+    read(*KUBECTL, "apply", "--filename", ROOT / "gitops" / "root.yaml")
+    if any(changed) and exists("deployment", NAME, "--namespace", NAME):
+        # The name of the image is the same as before, so Kubernetes sees no reason to restart.
+        in_namespace = ("--namespace", NAME, f"deployment/{NAME}")
+        read(*KUBECTL, "rollout", "restart", *in_namespace)
+        read(*KUBECTL, "rollout", "status", "--timeout=5m", *in_namespace)
+    step("Waiting for Dockyard")
+    wait_for_dockyard()
+    print(WELCOME)
+    if new and (count := len(backups())):
+        print("This is a new Dockyard, with only the demo company in it. Backups from before:")
+        print(f"{count}. To put one back: uv run scripts/cluster.py restore\n")
+
+
+def run_job(recipe: str, **settings: str) -> bool:
+    """Start a job from gitops/workloads/dockyard/backup.yaml now and show what it says."""
+    here = (*KUBECTL, "--namespace", NAME)
+    job = f"{recipe}-by-hand-{datetime.now():%H%M%S}"
+    recipe = ("create", "job", job, f"--from=cronjob/{recipe}")
+    plan = json.loads(read(*here, *recipe, "--dry-run=client", "--output=json"))
+    del plan["metadata"]["ownerReferences"]  # the schedule did not start it and must not count it
+    plan["spec"] |= {"backoffLimit": 0, "ttlSecondsAfterFinished": 24 * 60 * 60}
+    pod = plan["spec"]["template"]["spec"]
+    for container in [*pod.get("initContainers", []), *pod["containers"]]:
+        more = [{"name": name, "value": value} for name, value in settings.items()]
+        container["env"] = [*container.get("env", []), *more]
+    read(*here, "create", "--filename=-", input=json.dumps(plan))
+    while True:
+        status = json.loads(read(*here, "get", "job", job, "--output=json"))["status"]
+        ends = {end["type"] for end in status.get("conditions", []) if end["status"] == "True"}
+        if ends & {"Complete", "Failed"}:
+            break
+        time.sleep(1)
+    print(read(*here, "logs", f"job/{job}", "--all-containers", "--ignore-errors"), end="")
+    return "Complete" in ends
+
+
+def backup(_: argparse.Namespace) -> None:
+    if not run_job("backup"):
+        sys.exit("There is no new backup. The reason is above.")
+    print(f"The folder: {BACKUPS}")
+
+
+def backups() -> list[re.Match]:
+    """Every backup in the folder, the newest first."""
+    pattern = re.compile(
+        r"dockyard-(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ)-(\d+)-teams-(\d+)-people\.sql\.gz"
+    )
+    names = [path.name for path in BACKUPS.glob("dockyard-*")] if BACKUPS.exists() else []
+    return [match for name in sorted(names, reverse=True) if (match := pattern.fullmatch(name))]
+
+
+def restore(options: argparse.Namespace) -> None:
+    found = backups()
+    if not found:
+        sys.exit(f"There are no backups in {BACKUPS}")
+    chosen = options.name
+    if chosen is None:
+        print("Which backup? The newest is at the bottom.\n")
+        for number, match in reversed(list(enumerate(found, start=1))):
+            made = datetime.strptime(match[1], "%Y-%m-%dT%H-%M-%SZ").replace(tzinfo=UTC)
+            when = f"{made.astimezone():%a %d %b %Y, %H:%M}"
+            print(f"  {number:3}   {when}   {match[2]:>3} teams, {match[3]:>3} people")
+        answer = input("\nIts number (or just Enter to leave everything as it is): ").strip()
+        if not answer:
+            return
+        if not answer.isdecimal() or not 1 <= int(answer) <= len(found):
+            sys.exit(f"{answer} is not in the list.")
+        chosen = found[int(answer) - 1][0]
+    if not run_job("restore", BACKUP=chosen):
+        sys.exit("Nothing was replaced. The reason is above.")
+    wait_for_dockyard(minutes=2)
+
+
+def password(_: argparse.Namespace) -> None:
+    secret = ("get", "secret", "argocd-initial-admin-secret", "--namespace=argocd")
+    print(read(*KUBECTL, *secret, "--output=go-template={{.data.password | base64decode}}"))
+
+
+def down(options: argparse.Namespace) -> None:
+    state = cluster_state()
+    if state == "missing":
+        sys.exit("There is no cluster.")
+    if not options.no_backup:
+        step("One last backup")
+        possible = state == "running" and exists("cronjob", "backup", "--namespace", NAME)
+        if not possible or not run_job("backup"):
+            sys.exit(
+                "There is no new backup, so nothing was deleted. Start the cluster with 'up' first,\n"
+                "or delete it without a backup: uv run scripts/cluster.py down --no-backup"
+            )
+    run("k3d", "cluster", "delete", NAME)
+    print(f"The cluster is gone. The backups are still in {BACKUPS}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(required=True, metavar="up|backup|restore|password|down")
+    for command in (up, backup, restore, password, down):
+        commands.add_parser(command.__name__).set_defaults(command=command)
+    commands.choices["restore"].add_argument("name", nargs="?", help="a file in the folder")
+    commands.choices["down"].add_argument("--no-backup", action="store_true")
+    options = parser.parse_args()
+    if missing := [tool for tool in ("docker", "k3d", "kubectl", "helm") if not shutil.which(tool)]:
+        sys.exit(f"Please install first: {', '.join(missing)}")
+    if not docker_runs():
+        sys.exit("Docker is not running. Open Docker Desktop, wait until it is ready, try again.")
+    ignore_clicks()
+    options.command(options)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("Stopped.")
+    except subprocess.CalledProcessError as error:  # the program itself has said what is wrong
+        sys.exit(f"This did not work: {' '.join(map(str, error.cmd[:4]))} ...")

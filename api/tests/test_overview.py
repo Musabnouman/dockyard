@@ -284,3 +284,12 @@ def test_the_demo_story_is_told_once_and_ends_as_the_readme_says(db: Session):
     seed.seed(db)  # ... and starts Dockyard again
     assert len(db.scalars(select(Membership)).all()) == len(roles) - 1
     assert len(db.scalars(select(Change)).all()) == lines
+
+
+def test_the_demo_story_stays_out_of_a_database_that_is_in_use(db: Session):
+    """For example one from before there was a log: it has teams, but no history."""
+    db.add(Team(slug="payments", name="My own team"))
+    db.flush()
+    seed.seed(db)
+    assert db.scalars(select(Team.name)).all() == ["My own team"]
+    assert db.scalars(select(User)).all() == []

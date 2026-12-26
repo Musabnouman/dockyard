@@ -102,6 +102,7 @@ This starts PostgreSQL, a sign-in provider, the API and the web UI, with demo te
 | Option | What it does |
 |---|---|
 | `--built` | Like production: the API serves the finished pages |
+| `--fresh` | Deletes all local data, also teams you made yourself, and starts with the demo company again |
 | `--services` | Only the database and the sign-in provider, for the API tests |
 
 So far this is tested on Windows only. The script is written for macOS and Linux as well; reports are welcome.

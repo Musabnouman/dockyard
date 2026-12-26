@@ -5,6 +5,8 @@
     python scripts/dev.py --e2e        like --built, on a fresh throwaway database (browser tests)
     python scripts/dev.py --services   only the database and the sign-in provider (API tests)
 
+The first two also take --fresh: throw the local data away and start with the demo company again.
+
 Needs Docker, uv and Node.js. Dockyard is always at http://127.0.0.1:8000. Safe to run again.
 The Kubernetes cluster (scripts/dev-up.ps1) is needed only for work on deployments.
 """
@@ -144,7 +146,7 @@ def sql(statement: str, settings: dict[str, str]) -> str:
         "-U",
         "dockyard",
         "-d",
-        "dockyard",
+        "postgres",  # nobody can drop the database they are connected to
         "-tAqc",
         statement,
     ]
@@ -162,6 +164,11 @@ def sql(statement: str, settings: dict[str, str]) -> str:
 def create_database(name: str, settings: dict[str, str]) -> None:
     if sql(f"SELECT 1 FROM pg_database WHERE datname = '{name}'", settings) != "1":
         sql(f"CREATE DATABASE {name}", settings)
+
+
+def empty_database(name: str, settings: dict[str, str]) -> None:
+    sql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", settings)
+    create_database(name, settings)
 
 
 def install_packages() -> None:
@@ -224,7 +231,10 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     for name in ("built", "e2e", "services"):
         mode.add_argument(f"--{name}", action="store_true")
+    parser.add_argument("--fresh", action="store_true")
     options = parser.parse_args()
+    if options.fresh and (options.e2e or options.services):
+        parser.error("--fresh is for the live and the built mode")
 
     needed = ["docker", "uv"] if options.services else ["docker", "uv", "node", "npm"]
     if missing := [tool for tool in needed if shutil.which(tool) is None]:
@@ -257,11 +267,12 @@ def main() -> None:
         # connection. The API can skip that; the cluster's provider only knows the name.
         env["DOCKYARD_OIDC_INTERNAL_URL"] = SIGN_IN_PROVIDER_DIRECT
     if options.e2e:
-        sql("DROP DATABASE IF EXISTS dockyard_e2e WITH (FORCE)", settings)
-        create_database("dockyard_e2e", settings)
+        empty_database("dockyard_e2e", settings)
         env["DOCKYARD_DATABASE_URL"] = DATABASE.format(
             password=settings["DOCKYARD_DB_PASSWORD"], name="dockyard_e2e"
         )
+    if options.fresh:
+        empty_database("dockyard", settings)
 
     install_packages()
     processes = start_dockyard(built, env)

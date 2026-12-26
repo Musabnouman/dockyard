@@ -1,6 +1,6 @@
 """Demo data for local development: a small company, and what happened in its first two months.
 
-Run: python -m dockyard_api.seed   (safe to run again: it only fills a database without a history)
+Run: python -m dockyard_api.seed   (safe to run again: it only fills a database without any teams)
 
 Alice, Bob, Carol and Dave also exist in the local Dex (gitops/workloads/dex/dex.yaml), password
 "dockyard-demo". Eve exists in Dex too but is NOT invited here: Dockyard must refuse her. The
@@ -72,8 +72,8 @@ STORY = """
 
 
 def seed(db: Session) -> None:
-    if db.scalar(select(Change.id).limit(1)) is not None:
-        return
+    if db.scalar(select(Team.id).limit(1)) is not None:
+        return  # somebody's teams, or our own story from an earlier start
     lines = STORY.strip().splitlines()
     now = datetime.now(UTC)
     for position, line in enumerate(lines):

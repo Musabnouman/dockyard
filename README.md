@@ -109,7 +109,7 @@ Tried on a laptop from 2016 (4 cores, 16 GB, busy with other work), with four vi
 | What we did | What happened |
 |---|---|
 | Deleted the database's pod | Back after 4 seconds. 4 of 2,313 requests failed, no data was lost |
-| Changed the code and ran `up` again | The new version was running after a minute. 0 of 4,525 requests failed |
+| Changed the code and ran `up`, twice | Each time the new version was running after 80 seconds. 0 of 9,603 requests failed |
 | Deleted the whole cluster | 7 minutes later there was a new one, and the last backup was in it |
 
 What this does not do: a backup every hour means that up to one hour of changes can be lost, and a backup on the same computer does not help when its disk breaks. Copy the folder somewhere else, too.

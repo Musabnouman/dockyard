@@ -10,6 +10,8 @@ The Kubernetes cluster (scripts/dev-up.ps1) is needed only for work on deploymen
 """
 
 import argparse
+import atexit
+import ctypes
 import os
 import secrets
 import shutil
@@ -18,6 +20,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import webbrowser
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -35,11 +38,11 @@ DATABASE = "postgresql+psycopg://dockyard:{password}@127.0.0.1:15432/{name}"
 WELCOME = """
 Dockyard is ready: http://127.0.0.1:8000
 
-  alice@example.com   developer in Payments
-  bob@example.com     maintainer of Search
-  carol@example.com   platform admin
-  dave@example.com    developer in Payments, viewer in Search
-  eve@example.com     has an account but no invitation, so Dockyard refuses it
+  alice@example.com   developer in Payments, viewer in Mobile
+  bob@example.com     maintainer of Search, developer in Platform, viewer in Checkout
+  carol@example.com   platform admin: sees and changes every team
+  dave@example.com    developer in Payments, viewer in Search and Mobile
+  eve@example.com     has an account but is in no team, so Dockyard refuses it
 
 The password is dockyard-demo for all of them. Press Ctrl+C to stop.
 """
@@ -52,6 +55,27 @@ def run(*command: str | Path, **options) -> None:
 # Something that runs on this computer answers in milliseconds. Windows takes two seconds to say
 # that nobody is there, so do not wait for that.
 PATIENCE = 0.5
+
+
+def ignore_clicks() -> None:
+    """Keep a click into the window from freezing Dockyard.
+
+    A click into a Windows console selects text, and until somebody presses a key, every program
+    that prints there stands still. This switches selecting off, and on again when we stop.
+    """
+    if os.name != "nt":
+        return
+    windows = ctypes.windll.kernel32
+    keyboard, mode = windows.GetStdHandle(-10), ctypes.c_ulong()
+    if windows.GetConsoleMode(keyboard, ctypes.byref(mode)):  # 0 means: not a console window
+        atexit.register(windows.SetConsoleMode, keyboard, mode)
+        windows.SetConsoleMode(keyboard, (mode.value | 0x80) & ~0x40)  # 0x40: "quick edit"
+
+
+def docker_runs() -> bool:
+    """Installed is not enough: on Windows and macOS, Docker Desktop has to be open as well."""
+    ask = ["docker", "version", "--format", "{{.Server.Version}}"]
+    return subprocess.run(ask, check=False, capture_output=True).returncode == 0
 
 
 def answers(url: str) -> bool:
@@ -165,18 +189,19 @@ def start_dockyard(built: bool, env: dict[str, str]) -> list[subprocess.Popen]:
     if built:
         run(shutil.which("npm"), "run", "build", cwd=WEB)
         env = {**env, "DOCKYARD_WEB_DIR": str(WEB / "dist")}
-        return [subprocess.Popen([*uvicorn, "--port", "8000"], cwd=API, env=env)]
+        return [start([*uvicorn, "--port", "8000"], cwd=API, env=env)]
     # The page server (Vite) takes the usual address and passes API calls on to port 8001, so
     # cookies and the sign-in callback work exactly as they do in production.
     vite = ["node", "node_modules/vite/bin/vite.js"]
     return [
-        subprocess.Popen(
-            [*uvicorn, "--port", "8001", "--reload", "--reload-dir", "src"],
-            cwd=API,
-            env=env,
-        ),
-        subprocess.Popen(vite, cwd=WEB, env=env),
+        start([*uvicorn, "--port", "8001", "--reload", "--reload-dir", "src"], cwd=API, env=env),
+        start(vite, cwd=WEB, env=env),
     ]
+
+
+def start(command: list[str | Path], **options) -> subprocess.Popen:
+    # Without a keyboard, so that Ctrl+C is the only key that does something.
+    return subprocess.Popen(command, stdin=subprocess.DEVNULL, **options)
 
 
 def stop(process: subprocess.Popen) -> None:
@@ -204,7 +229,10 @@ def main() -> None:
     needed = ["docker", "uv"] if options.services else ["docker", "uv", "node", "npm"]
     if missing := [tool for tool in needed if shutil.which(tool) is None]:
         sys.exit(f"Please install first: {', '.join(missing)}")
+    if not docker_runs():
+        sys.exit("Docker is not running. Open Docker Desktop, wait until it is ready, try again.")
 
+    ignore_clicks()
     settings = prepare_settings()
     if options.services:
         start_services(settings)
@@ -257,6 +285,8 @@ def main() -> None:
                     sys.exit("Dockyard stopped while starting; the reason is printed above.")
                 time.sleep(0.2)
         print(WELCOME, flush=True)
+        if sys.stdout.isatty():  # started by a person, not by a test
+            webbrowser.open("http://127.0.0.1:8000")
         while all(process.poll() is None for process in processes):
             time.sleep(0.5)
     except KeyboardInterrupt:

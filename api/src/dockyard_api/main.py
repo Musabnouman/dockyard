@@ -4,7 +4,10 @@ Run with: uvicorn dockyard_api.main:create_app --factory
 (a factory, so importing this module never reads settings or opens connections)
 """
 
+import mimetypes
+
 from fastapi import FastAPI
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from dockyard_api import __version__, auth
@@ -15,6 +18,16 @@ from dockyard_api.routes import health, me, overview, teams
 
 SESSION_COOKIE = "dockyard_session"
 MIN_SESSION_SECRET_LENGTH = 32
+
+# Python asks the operating system what an ending stands for. It does not know all of these, and
+# some computers claim that scripts are plain text. Browsers would then refuse to run ours.
+FILE_TYPES = {
+    ".css": "text/css",
+    ".js": "text/javascript",
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+    ".woff2": "font/woff2",
+}
 
 
 def create_app() -> FastAPI:
@@ -37,6 +50,9 @@ def create_app() -> FastAPI:
         https_only=settings.cookie_secure,
     )
     app.add_middleware(OriginCheck, public_url=settings.public_url)
+    # Sends text at about a third of its size. Compressing can betray a secret that stands next to
+    # text an attacker chose (the BREACH attack), so no answer may ever contain a secret.
+    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6)
     app.add_middleware(SecurityHeaders)  # added last, so it wraps every answer, refusals too
     app.include_router(health.router)
     app.include_router(auth.router)
@@ -45,6 +61,8 @@ def create_app() -> FastAPI:
     app.include_router(teams.router)
     app.include_router(teams.team_router)
     if settings.web_dir is not None:
+        for ending, file_type in FILE_TYPES.items():
+            mimetypes.add_type(file_type, ending)
         # Pages and API share one address, so the session cookie just works and no other site
         # ever needs permission to call the API. Addresses the API does not know, such as
         # /teams/payments, get index.html: the page then shows the right team itself.

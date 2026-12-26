@@ -1,0 +1,18 @@
+# Nothing goes into the image unless it is named here. A list of what to leave out would miss
+# the next secret file that somebody puts into this folder (api/.env already is one).
+*
+!LICENSE
+!NOTICE
+!api/alembic.ini
+!api/migrations
+!api/requirements.txt
+!api/src
+!web/.npmrc
+!web/index.html
+!web/package.json
+!web/package-lock.json
+!web/public
+!web/src
+!web/tsconfig.json
+!web/vite.config.ts
+**/__pycache__

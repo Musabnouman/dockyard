@@ -1,5 +1,6 @@
 """Serving the web UI, and the rules every response gives the browser."""
 
+import mimetypes
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -113,6 +114,45 @@ def test_every_kind_of_answer_carries_the_browser_rules(web: TestClient):
         assert "frame-ancestors 'none'" in policy, kind
         assert not any("unsafe" in rule or "*" in rule or "http" in rule for rule in policy), kind
         assert answer.headers["x-content-type-options"] == "nosniff", kind
+
+
+@pytest.mark.parametrize(
+    ("name", "file_type"),
+    [
+        ("a.js", "text/javascript"),
+        ("a.css", "text/css"),
+        ("a.svg", "image/svg+xml"),
+        ("a.webp", "image/webp"),
+        ("a.woff2", "font/woff2"),
+    ],
+)
+def test_files_have_the_right_type_on_every_computer(
+    web_dir: Path, monkeypatch: pytest.MonkeyPatch, name: str, file_type: str
+):
+    mimetypes.add_type("text/plain", Path(name).suffix)  # a computer that is set up wrongly
+    (web_dir / "assets" / name).write_bytes(b"x")
+    monkeypatch.setenv("DOCKYARD_WEB_DIR", str(web_dir))
+    get_settings.cache_clear()
+    answer = TestClient(create_app()).get(f"/assets/{name}")
+    get_settings.cache_clear()
+    assert answer.headers["content-type"].split(";")[0] == file_type
+
+
+def test_text_travels_compressed_and_pictures_as_they_are(web: TestClient, web_dir: Path):
+    script, picture = b"console.log('hello');" * 1000, b"RIFF" + bytes(20_000)
+    (web_dir / "assets" / "big-1a2b3c.js").write_bytes(script)
+    (web_dir / "assets" / "gate-1a2b3c.webp").write_bytes(picture)
+
+    answer = web.get("/assets/big-1a2b3c.js")
+    assert answer.content == script  # the test client unpacks it, as a browser does
+    assert answer.headers["content-encoding"] == "gzip"
+    assert answer.headers["vary"] == "Accept-Encoding"  # caches must keep the two forms apart
+    assert answer.num_bytes_downloaded < len(script) / 10
+
+    plain = web.get("/assets/big-1a2b3c.js", headers={"accept-encoding": "identity"})
+    assert plain.content == script and "content-encoding" not in plain.headers
+    # Already compressed by its format. Packing it again costs time and saves nothing.
+    assert "content-encoding" not in web.get("/assets/gate-1a2b3c.webp").headers
 
 
 def test_what_may_be_cached(web: TestClient):

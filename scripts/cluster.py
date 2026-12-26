@@ -32,6 +32,7 @@ HOME = CLIENT_SECRET_FILE.parent  # ~/.dockyard: what belongs to this computer a
 BACKUPS = HOME / "backups"
 BACKUPS_IN_NODE = "/dockyard-backups"  # gitops/workloads/dockyard/backup.yaml looks there
 WORKLOAD = ROOT / "gitops" / "workloads" / "dockyard"
+NOTE = "/var/lib/dockyard-images.json"  # in every node: what was copied into it
 
 # Every image, pinned by digest. A tag such as "v2.46.1" can be moved to other content later. A
 # digest is the fingerprint of the content itself, so it cannot. Docker downloads each one once.
@@ -153,20 +154,23 @@ def full_name(image: str) -> str:
     return f"docker.io/{image}" if slash else f"docker.io/library/{image}"
 
 
-def images_in(node: str) -> dict[str, str]:
-    """Name and digest of every image that this node already has."""
-    lines = read("docker", "exec", node, "ctr", "-n", "k8s.io", "images", "list").splitlines()
-    return {line.split()[0]: line.split()[2] for line in lines[1:]}
+def images_in(node: str) -> set[str]:
+    lines = read("docker", "exec", node, "ctr", "-n", "k8s.io", "images", "list", "-q")
+    return set(lines.split())
 
 
 def copy_images(images: list[str], node: str) -> bool:
     """Copy what the node lacks from Docker into the node. True if there was anything to copy."""
+    # An image gets another fingerprint on its way, because only the variant for this processor is
+    # copied. So the node keeps a note with the fingerprints that Docker had for its images.
+    copied = json.loads(read("docker", "exec", node, "sh", "-c", f"cat {NOTE} || echo {{}}"))
+    fingerprints = read("docker", "image", "inspect", "--format={{.Id}}", *images).split()
+    wanted = dict(zip(images, fingerprints, strict=True))
     there = images_in(node)
-    digests = read("docker", "image", "inspect", "--format={{.Id}}", *images).split()
     lacking = [
         image
-        for image, digest in zip(images, digests, strict=True)
-        if there.get(full_name(image)) != digest
+        for image in images
+        if copied.get(image) != wanted[image] or full_name(image) not in there
     ]
     if not lacking:
         return False
@@ -180,8 +184,10 @@ def copy_images(images: list[str], node: str) -> bool:
     save.stdout.close()
     save.wait()
     # Trust the result, not the exit code.
-    if missing := {full_name(image) for image in lacking} - images_in(node).keys():
+    if missing := {full_name(image) for image in lacking} - images_in(node):
         sys.exit(f"{node} still lacks {', '.join(sorted(missing))}")
+    note = json.dumps(copied | wanted)
+    read("docker", "exec", "-i", node, "sh", "-c", f"cat > {NOTE}", input=note)
     return True
 
 
@@ -302,7 +308,8 @@ def up(_: argparse.Namespace) -> None:
     step("Building Dockyard from this folder")
     version = re.search(r"newTag: (\S+)", (WORKLOAD / "kustomization.yaml").read_text())[1]
     image = f"{NAME}:{version}"
-    run("docker", "build", "--quiet", "--tag", image, ROOT)
+    # Without a birth certificate (provenance): it contains the time, so every build would look new.
+    run("docker", "build", "--quiet", "--provenance=false", "--tag", image, ROOT)
     step("Starting the cluster")
     new = start_cluster()
     step("Copying images into it")

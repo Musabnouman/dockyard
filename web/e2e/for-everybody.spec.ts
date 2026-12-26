@@ -5,6 +5,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { newTeam, settled, test } from "./people";
 
 async function expectAccessible(page: Page) {
+  // On a busy computer the address is there before the page is.
+  await expect(page.locator("main h1")).toBeVisible();
   await settled(page); // half faded in, no text has its full contrast
   const axe = new AxeBuilder({ page });
   // They catch the focus where a window ends, and hand it on at once.

@@ -4,6 +4,7 @@
 name = "dockyard-api"
 version = "0.1.0"
 description = "Dockyard control plane API"
+license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi",

@@ -171,3 +171,7 @@ Multiple companies and billing, multiple clusters, autoscaling, service mesh, cu
 ## A note on isolation
 
 Namespaces, quotas, network policies and RBAC separate teams inside one company. They are not a security boundary against hostile tenants, and Dockyard does not claim to be one.
+
+## Licence
+
+[Apache License 2.0](LICENSE): use it, change it and share it, also at work and for money. Keep the licence and the [NOTICE](NOTICE) file with it, and say what you changed. Work by others inside Dockyard is listed in [`web/public/third-party-notices.md`](web/public/third-party-notices.md).

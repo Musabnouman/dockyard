@@ -1,0 +1,108 @@
+# PostgreSQL. A StatefulSet, not a Deployment: when its pod is deleted, the new pod gets the same
+# name (db-0) and the same volume, so it finds the data where the old one left it.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  labels:
+    app.kubernetes.io/name: db
+spec:
+  serviceName: db
+  replicas: 1  # a second copy would not know what the first one writes
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: db
+  # Deleting the StatefulSet must not delete the data.
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 2Gi
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: db
+    spec:
+      automountServiceAccountToken: false  # it never talks to Kubernetes, so it gets no key for it
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60  # time to write everything down before it stops
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70  # the image's "postgres" user
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:18.7-alpine
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: database, key: postgres } }
+            - name: OWNER_PASSWORD
+              valueFrom: { secretKeyRef: { name: database, key: owner } }
+            - name: API_PASSWORD
+              valueFrom: { secretKeyRef: { name: database, key: api } }
+            - name: BACKUP_PASSWORD
+              valueFrom: { secretKeyRef: { name: database, key: backup } }
+          ports:
+            - name: postgres
+              containerPort: 5432
+          # Over the network, not the local socket: the first start runs a temporary server that
+          # answers only on the socket and then restarts.
+          readinessProbe:
+            exec:
+              command: [pg_isready, -q, -h, 127.0.0.1, -U, postgres]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # No livenessProbe, on purpose: after a crash PostgreSQL first repairs its files. A probe
+          # that kills it for being slow would start the repair again and again.
+          resources:
+            requests:
+              cpu: 25m
+              memory: 96Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: setup
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: scratch
+              mountPath: /var/run/postgresql
+              subPath: run
+            - name: scratch
+              mountPath: /tmp
+              subPath: tmp
+      volumes:
+        - name: setup
+          configMap:
+            name: database-setup
+        - name: scratch
+          emptyDir: {}
+---
+# Other pods reach the database at the name "db".
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  clusterIP: None  # the name leads straight to the one pod
+  selector:
+    app.kubernetes.io/name: db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

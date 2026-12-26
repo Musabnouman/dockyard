@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dockyard
+resources:
+  - namespace.yaml
+  - network.yaml
+  - database.yaml
+  - dockyard.yaml
+  - backup.yaml
+images:
+  # Built from this repository by scripts/cluster.py. The build pipeline (phase 3) will replace it.
+  - name: dockyard
+    newTag: 0.1.0
+# Each of these becomes a ConfigMap whose name ends in a hash of its content, so a changed script
+# is also a changed Deployment or CronJob, and Kubernetes notices.
+configMapGenerator:
+  - name: database-setup
+    files:
+      - roles.sql
+  - name: backup-scripts
+    files:
+      - backup.sh
+      - restore.sh

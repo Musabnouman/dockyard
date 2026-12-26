@@ -4,7 +4,7 @@ name: dockyard-dev
 
 services:
   db:
-    image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+    image: postgres:18.7-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
     ports:
       # Below 49152 on purpose: Windows lends the ports from there up to any program that asks.
       - 127.0.0.1:15432:5432

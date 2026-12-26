@@ -10,7 +10,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: git@github.com:Musabnouman/dockyard.git
+    repoURL: https://github.com/Musabnouman/dockyard.git
     targetRevision: main
     path: gitops/workloads/hello
   destination:

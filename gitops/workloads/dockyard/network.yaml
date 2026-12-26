@@ -1,0 +1,96 @@
+# Who may talk to whom in this namespace. The first rule forbids everything, each of the others
+# allows one thing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nothing-by-default
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Everybody may ask the cluster's phone book (DNS) where a name leads.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: names
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Visitors reach Dockyard through Traefik. Dockyard itself talks to the sign-in provider.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dockyard
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: dockyard
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - { protocol: TCP, port: 8000 }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: dex
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: dex
+      ports:
+        - { protocol: TCP, port: 5556 }
+---
+# Three kinds of pods may use the database. They carry the label "uses: database".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database-users
+spec:
+  podSelector:
+    matchLabels:
+      uses: database
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: db
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# The database answers them and nobody else. It never calls anyone itself.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: db
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              uses: database
+      ports:
+        - { protocol: TCP, port: 5432 }

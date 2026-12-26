@@ -1,0 +1,21 @@
+# Deploys Dockyard itself, with its database and backups, from gitops/workloads/dockyard.
+# Unlike the other apps this one has no finalizer: if this file ever disappears from git, Argo CD
+# stops looking after Dockyard, but leaves it and everybody's data where they are.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dockyard
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Musabnouman/dockyard.git
+    targetRevision: main
+    path: gitops/workloads/dockyard
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dockyard
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

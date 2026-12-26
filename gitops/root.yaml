@@ -1,4 +1,4 @@
-# The root Application ("app of apps"). scripts/dev-up.ps1 applies it once.
+# The root Application ("app of apps"). scripts/cluster.py applies it once.
 # From then on, Argo CD creates and updates every Application found in gitops/apps/.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -8,7 +8,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: git@github.com:Musabnouman/dockyard.git
+    repoURL: https://github.com/Musabnouman/dockyard.git
     targetRevision: main
     path: gitops/apps
   destination:

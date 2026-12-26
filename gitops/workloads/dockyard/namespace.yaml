@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dockyard
+  labels:
+    # Kubernetes refuses pods in this namespace that break the "restricted" security profile.
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    # Whoever deletes a namespace deletes everything in it, the database's volume too. Argo CD may
+    # never do that, not even when this file disappears from git.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

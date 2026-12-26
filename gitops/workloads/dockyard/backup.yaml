@@ -1,0 +1,180 @@
+# Backups. The folder is on the computer itself (~/.dockyard/backups), not in the cluster, so it
+# is still there when the whole cluster is gone. scripts/cluster.py connects it to the nodes.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: dockyard-backups
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:  # only this claim may have it
+    namespace: dockyard
+    name: backups
+  hostPath:
+    path: /dockyard-backups
+    type: Directory  # if the folder is missing, fail; do not quietly write somewhere else
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: dockyard-backups
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Every hour: make a backup and test it (backup.sh).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+spec:
+  schedule: "7 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600  # was the computer asleep? then catch up when it wakes
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: backup
+            uses: database
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: postgres:18.7-alpine
+              command: [sh, /scripts/backup.sh]
+              env:
+                - { name: PGHOST, value: db }
+                - { name: PGUSER, value: dockyard_backup }
+                - { name: PGDATABASE, value: dockyard }
+                - { name: PGCONNECT_TIMEOUT, value: "10" }
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: database, key: backup } }
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+                limits:
+                  memory: 384Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: backups, mountPath: /backups }
+                - { name: scratch, mountPath: /tmp }
+          volumes:
+            - name: scripts
+              configMap:
+                name: backup-scripts
+            - name: backups
+              persistentVolumeClaim:
+                claimName: backups
+            - name: scratch
+              emptyDir: {}
+---
+# Putting a backup back. "suspend" means that it never starts by itself: it is only a recipe, and
+# "scripts/cluster.py restore" starts it with the name of a backup.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: restore
+spec:
+  schedule: "0 0 1 1 *"  # required by Kubernetes, not used
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0  # if it fails, a person decides what happens next
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: restore
+            uses: database
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: load
+              image: postgres:18.7-alpine
+              command: [sh, /scripts/restore.sh, load]
+              env: &admin
+                - { name: PGHOST, value: db }
+                - { name: PGUSER, value: postgres }
+                - { name: PGCONNECT_TIMEOUT, value: "10" }
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: database, key: postgres } }
+              resources: &small
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext: &locked
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: backups, mountPath: /backups, readOnly: true }
+            # A backup can be older than this version of Dockyard and lack its newest tables.
+            - name: update-tables
+              image: dockyard
+              imagePullPolicy: Never
+              command: [alembic, upgrade, head]
+              env:
+                - name: PASSWORD
+                  valueFrom: { secretKeyRef: { name: database, key: owner } }
+                - name: DOCKYARD_DATABASE_URL
+                  value: postgresql+psycopg://dockyard:$(PASSWORD)@db/dockyard_restored
+              resources: *small
+              securityContext: *locked
+          containers:
+            - name: swap
+              image: postgres:18.7-alpine
+              command: [sh, /scripts/restore.sh, swap]
+              env: *admin
+              resources: *small
+              securityContext: *locked
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+          volumes:
+            - name: scripts
+              configMap:
+                name: backup-scripts
+            - name: backups
+              persistentVolumeClaim:
+                claimName: backups
+                readOnly: true

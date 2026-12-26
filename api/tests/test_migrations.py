@@ -66,6 +66,24 @@ def test_0002_stops_when_two_people_share_an_address(engine: Engine):
         transaction.rollback()
 
 
+def test_0004_gives_teams_from_before_different_colours(engine: Engine):
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        command.downgrade(config_for(connection), "0003")
+        for number in range(9):
+            connection.execute(
+                text(
+                    "INSERT INTO teams (id, slug, name, created_at) VALUES "
+                    "(gen_random_uuid(), :slug, 'x', now() + :number * interval '1 day')"
+                ),
+                {"slug": f"team-{number}", "number": number},
+            )
+        command.upgrade(config_for(connection), "head")
+        colors = connection.scalars(text("SELECT color FROM teams ORDER BY created_at")).all()
+        transaction.rollback()
+    assert colors == [0, 1, 2, 3, 4, 5, 6, 7, 0]
+
+
 def test_migrations_can_be_undone_and_redone(engine: Engine):
     with engine.begin() as connection:
         command.downgrade(config_for(connection), "base")

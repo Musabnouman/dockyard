@@ -13,13 +13,15 @@ from alembic import command
 from alembic.config import Config
 from dotenv import load_dotenv
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from dockyard_api import auth
 from dockyard_api.config import Settings, get_settings
 from dockyard_api.db import get_db
 from dockyard_api.main import create_app
+from dockyard_api.models import Membership, Role, Team, User
 
 API_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(API_DIR / ".env")
@@ -76,3 +78,50 @@ def client(db: Session) -> TestClient:
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_settings] = lambda: Settings(environment="test")
     return TestClient(app)
+
+
+class Company:
+    """Two teams. Bob runs "search"; everyone else is in "payments", except Carol the admin."""
+
+    def __init__(self, db: Session, client: TestClient) -> None:
+        self.db, self.client = db, client
+        self.payments = Team(slug="payments", name="Payments", color=5)
+        self.search = Team(slug="search", name="Search", color=0)
+        self.people = {
+            name: User(
+                email=f"{name}@example.com", display_name=name.title(), subject=f"sub-{name}"
+            )
+            for name in ("vera", "devin", "mona", "bob", "carol")
+        }
+        self.people["carol"].is_platform_admin = True
+        db.add_all([self.payments, self.search, *self.people.values()])
+        for name, team, role in [
+            ("vera", self.payments, Role.VIEWER),
+            ("devin", self.payments, Role.DEVELOPER),
+            ("mona", self.payments, Role.MAINTAINER),
+            ("bob", self.search, Role.MAINTAINER),
+        ]:
+            db.add(Membership(user=self.people[name], team=team, role=role))
+        db.flush()
+
+    def call(self, who: str | None, method: str, path: str, **kwargs):
+        """Send a request as this person (None: not signed in)."""
+        overrides = self.client.app.dependency_overrides
+        overrides.pop(auth.get_current_user, None)
+        if who is not None:
+            overrides[auth.get_current_user] = lambda: self.people[who]
+        return self.client.request(method, path, **kwargs)
+
+    def create_team(self, **changes):
+        """Carol creates a team for Mona, unless the test says otherwise."""
+        body = {"slug": "growth", "name": "Growth", "maintainer": "mona@example.com", **changes}
+        return self.call("carol", "POST", "/api/teams", json=body)
+
+    def role_of(self, who: str, team: Team) -> Role | None:
+        pair = (Membership.user_id == self.people[who].id, Membership.team_id == team.id)
+        return self.db.scalar(select(Membership.role).where(*pair))
+
+
+@pytest.fixture
+def company(db: Session, client: TestClient) -> Company:
+    return Company(db, client)

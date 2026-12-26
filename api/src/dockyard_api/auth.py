@@ -75,12 +75,17 @@ def _server_side(url: str, settings: Settings) -> str:
     return url
 
 
+def read_discovery(settings: Settings, timeout: float) -> dict[str, Any]:
+    """The document in which the provider says where everything is."""
+    url = _server_side(settings.oidc_issuer, settings) + "/.well-known/openid-configuration"
+    return httpx2.get(url, timeout=timeout).raise_for_status().json()
+
+
 @lru_cache
 def get_provider() -> Provider:
     """Read the provider's discovery document once."""
     settings = get_settings()
-    url = _server_side(settings.oidc_issuer, settings) + "/.well-known/openid-configuration"
-    document = httpx2.get(url, timeout=HTTP_TIMEOUT_SECONDS).raise_for_status().json()
+    document = read_discovery(settings, HTTP_TIMEOUT_SECONDS)
     # OpenID Connect Discovery 1.0, section 4.3: the issuer in the document must equal the one
     # we expect, or we may be talking to an impostor.
     if document["issuer"] != settings.oidc_issuer:

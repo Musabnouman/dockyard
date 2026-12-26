@@ -1,58 +1,16 @@
 """Teams: who may see and change what, and everything an outsider might try."""
 
 import uuid
+from datetime import datetime
 
 import pytest
+from conftest import Company
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, func, select
 
-from dockyard_api import auth
 from dockyard_api.models import Membership, Role, Team, User
 
 PUBLIC = {"/healthz", "/readyz", "/api/version", "/auth/login", "/auth/callback", "/auth/logout"}
-
-
-class Company:
-    """Two teams. Bob runs "search"; everyone else is in "payments", except Carol the admin."""
-
-    def __init__(self, db: Session, client: TestClient) -> None:
-        self.db, self.client = db, client
-        self.payments = Team(slug="payments", name="Payments")
-        self.search = Team(slug="search", name="Search")
-        self.people = {
-            name: User(
-                email=f"{name}@example.com", display_name=name.title(), subject=f"sub-{name}"
-            )
-            for name in ("vera", "devin", "mona", "bob", "carol")
-        }
-        self.people["carol"].is_platform_admin = True
-        db.add_all([self.payments, self.search, *self.people.values()])
-        for name, team, role in [
-            ("vera", self.payments, Role.VIEWER),
-            ("devin", self.payments, Role.DEVELOPER),
-            ("mona", self.payments, Role.MAINTAINER),
-            ("bob", self.search, Role.MAINTAINER),
-        ]:
-            db.add(Membership(user=self.people[name], team=team, role=role))
-        db.flush()
-
-    def call(self, who: str | None, method: str, path: str, **kwargs):
-        """Send a request as this person (None: not signed in)."""
-        overrides = self.client.app.dependency_overrides
-        overrides.pop(auth.get_current_user, None)
-        if who is not None:
-            overrides[auth.get_current_user] = lambda: self.people[who]
-        return self.client.request(method, path, **kwargs)
-
-    def role_of(self, who: str, team: Team) -> Role | None:
-        pair = (Membership.user_id == self.people[who].id, Membership.team_id == team.id)
-        return self.db.scalar(select(Membership.role).where(*pair))
-
-
-@pytest.fixture
-def company(db: Session, client: TestClient) -> Company:
-    return Company(db, client)
 
 
 # --- The permission table -----------------------------------------------------------------
@@ -78,7 +36,11 @@ def attempt(company: Company, action: str, who: str | None):
             {"email": "new@example.com", "role": "viewer"},
         ),
         "remove a member": ("DELETE", f"/api/teams/payments/members/{vera}", None),
-        "create a team": ("POST", "/api/teams", {"slug": "growth", "name": "Growth"}),
+        "create a team": (
+            "POST",
+            "/api/teams",
+            {"slug": "growth", "name": "Growth", "maintainer": "new@example.com"},
+        ),
     }
     method, path, body = requests[action]
     return company.call(who, method, path, json=body)
@@ -127,9 +89,26 @@ def test_everything_needs_a_sign_in_unless_listed_as_public(company: Company):
 
 
 def test_the_list_shows_only_my_own_teams(company: Company):
-    assert company.call("vera", "GET", "/api/teams").json() == [
-        {"slug": "payments", "name": "Payments", "my_role": "viewer"}
+    [team] = company.call("vera", "GET", "/api/teams").json()
+    assert datetime.fromisoformat(team.pop("created_at")) == company.payments.created_at
+    assert team == {
+        "slug": "payments",
+        "name": "Payments",
+        "color": 5,
+        "my_role": "viewer",
+        "has_maintainer": True,
+    }
+
+
+def test_the_list_says_which_team_has_no_maintainer(company: Company):
+    of_payments = Membership.team_id == company.payments.id
+    company.db.execute(delete(Membership).where(of_payments, Membership.role == Role.MAINTAINER))
+    seen = company.call("carol", "GET", "/api/teams").json()
+    assert [(t["slug"], t["has_maintainer"]) for t in seen] == [
+        ("payments", False),
+        ("search", True),
     ]
+    assert company.call("vera", "GET", "/api/teams/payments").json()["has_maintainer"] is False
 
 
 def test_an_admin_sees_every_team(company: Company):
@@ -145,6 +124,7 @@ def test_a_team_page_lists_only_its_own_members(company: Company):
         ("mona@example.com", "maintainer"),
         ("vera@example.com", "viewer"),
     ]
+    assert page["created_by"] is None  # these teams are older than the log
 
 
 @pytest.mark.parametrize("slug", ["PAYMENTS", "payments ", "%00", "' OR 1=1 --", "x" * 300])
@@ -209,15 +189,63 @@ def test_a_malformed_invitation_is_refused(company: Company, body: dict):
     assert response.status_code == 422
 
 
+# --- Creating teams -----------------------------------------------------------------------
+
+
+def test_a_new_team_starts_with_its_maintainer(company: Company):
+    created = company.create_team(maintainer=" Nina@Example.com ").json()
+    assert (created["my_role"], created["has_maintainer"]) == (None, True)
+    page = company.call("carol", "GET", "/api/teams/growth").json()
+    assert page["created_by"] == {"id": str(company.people["carol"].id), "name": "Carol"}
+    assert [(m["email"], m["role"], m["has_signed_in"]) for m in page["members"]] == [
+        ("nina@example.com", "maintainer", False)
+    ]
+    assert company.create_team(slug="mine", maintainer="carol@example.com").json()["my_role"] == (
+        "maintainer"
+    )
+
+
 def test_a_team_name_can_be_taken_only_once(company: Company):
-    body = {"slug": "payments", "name": "Another Payments"}
-    assert company.call("carol", "POST", "/api/teams", json=body).status_code == 409
+    before = company.db.scalar(select(func.count()).select_from(User))
+    response = company.create_team(slug="payments", maintainer="stranger@example.com")
+    assert response.status_code == 409
+    assert company.db.scalar(select(func.count()).select_from(User)) == before  # nobody invited
 
 
-@pytest.mark.parametrize("slug", ["Payments", "a", "-pay", "pay_ments", "pay\n"])
-def test_a_team_name_kubernetes_cannot_use_is_refused(company: Company, slug: str):
-    response = company.call("carol", "POST", "/api/teams", json={"slug": slug, "name": "X"})
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        *[("slug", slug) for slug in ("Payments", "a", "-pay", "pay_ments", "pay\n")],
+        ("name", "  "),
+        ("name", "Pay\0ments"),
+        ("name", "Pay\u202estnem"),  # looks like "Payments"
+        ("maintainer", "not-an-address"),
+        ("color", 8),
+        ("color", -1),
+    ],
+)
+def test_an_impossible_team_is_refused_and_the_answer_names_the_field(
+    company: Company, field: str, value: object
+):
+    response = company.create_team(**{field: value})
     assert response.status_code == 422
+    assert [error["loc"] for error in response.json()["detail"]] == [["body", field]]
+
+
+@pytest.mark.parametrize(
+    "name", ["Zahlungen für Köln", "支付", "پرداخت‌ها", "R&D <\"'>", "Ship it 🚢"]
+)
+def test_a_team_name_may_be_in_any_language(company: Company, name: str):
+    assert company.create_team(name=f" {name} ").json()["name"] == name
+
+
+def test_without_a_colour_a_team_gets_the_one_that_the_fewest_teams_have(company: Company):
+    """Payments has colour 5 and Search has 0, so the next free ones are used first."""
+    slugs = [f"team-{number}" for number in range(8)]
+    colors = [company.create_team(slug=slug).json()["color"] for slug in slugs]
+    assert colors == [1, 2, 3, 4, 6, 7, 0, 1]
+    assert company.create_team(slug="red-one", color=0).json()["color"] == 0
+    assert company.db.scalar(select(Team.color).where(Team.slug == "red-one")) == 0
 
 
 # --- Requests sent by other websites ------------------------------------------------------

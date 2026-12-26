@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import Select, and_, select
 from sqlalchemy.orm import Session
 
 from dockyard_api.auth import CurrentUser
@@ -14,6 +14,12 @@ from dockyard_api.db import get_db
 from dockyard_api.models import SLUG_PATTERN, Membership, Role, Team, User
 
 DbDep = Annotated[Session, Depends(get_db)]
+
+
+def teams_of(user: User) -> Select[tuple[Team, Role | None]]:
+    """The teams this person is in, with their role. Platform admins see every team."""
+    mine = and_(Membership.team_id == Team.id, Membership.user_id == user.id)
+    return select(Team, Membership.role).join(Membership, mine, isouter=user.is_platform_admin)
 
 
 @dataclass(frozen=True)

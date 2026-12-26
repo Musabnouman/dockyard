@@ -11,7 +11,7 @@ from dockyard_api import __version__, auth
 from dockyard_api.config import get_settings
 from dockyard_api.headers import SecurityHeaders
 from dockyard_api.origin import OriginCheck
-from dockyard_api.routes import health, me, teams
+from dockyard_api.routes import health, me, overview, teams
 
 SESSION_COOKIE = "dockyard_session"
 MIN_SESSION_SECRET_LENGTH = 32
@@ -41,6 +41,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(me.router)
+    app.include_router(overview.router)
     app.include_router(teams.router)
     app.include_router(teams.team_router)
     if settings.web_dir is not None:

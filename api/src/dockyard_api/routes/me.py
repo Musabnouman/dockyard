@@ -1,5 +1,7 @@
 """Who am I, and which teams am I in?"""
 
+import uuid
+
 from fastapi import APIRouter
 from pydantic import BaseModel
 
@@ -16,6 +18,7 @@ class TeamMembershipOut(BaseModel):
 
 
 class MeOut(BaseModel):
+    id: uuid.UUID
     email: str
     display_name: str
     is_platform_admin: bool
@@ -26,6 +29,7 @@ class MeOut(BaseModel):
 def me(user: CurrentUser) -> MeOut:
     teams = sorted(user.memberships, key=lambda m: m.team.slug)
     return MeOut(
+        id=user.id,
         email=user.email,
         display_name=user.display_name,
         is_platform_admin=user.is_platform_admin,

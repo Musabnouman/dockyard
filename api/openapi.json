@@ -83,6 +83,27 @@
         }
       }
     },
+    "/api/services": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Services",
+        "operationId": "services_api_services_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicesOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/login": {
       "get": {
         "tags": [
@@ -218,6 +239,158 @@
         }
       }
     },
+    "/api/overview": {
+      "get": {
+        "tags": [
+          "overview"
+        ],
+        "summary": "Overview",
+        "description": "Everything here is counted over the teams this person may see, and over no others.",
+        "operationId": "overview_api_overview_get",
+        "parameters": [
+          {
+            "name": "utc_offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 840,
+              "minimum": -840,
+              "default": 0,
+              "title": "Utc Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/changes": {
+      "get": {
+        "tags": [
+          "overview"
+        ],
+        "summary": "Changes",
+        "description": "What happened in the teams I may see, newest first.\n\nA team I may not see and a team that does not exist look the same: nothing happened there.",
+        "operationId": "changes_api_changes_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only changes in this team",
+              "title": "Team"
+            },
+            "description": "only changes in this team"
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Action"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only this kind of change",
+              "title": "Action"
+            },
+            "description": "only this kind of change"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only lines older than this id",
+              "title": "Before"
+            },
+            "description": "only lines older than this id"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeOut"
+                  },
+                  "title": "Response Changes Api Changes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/teams": {
       "get": {
         "tags": [
@@ -331,7 +504,7 @@
           "teams"
         ],
         "summary": "Set Member",
-        "description": "Make sure this person is in the team with this role; run it twice, same result.\n\nSomeone new to Dockyard is invited by this. That is safe for a maintainer to do: an\ninvitation only helps people who can already sign in at the company's identity provider.",
+        "description": "Make sure this person is in the team with this role; run it twice, same result.",
         "operationId": "set_member_api_teams__slug__members_put",
         "parameters": [
           {
@@ -426,6 +599,109 @@
   },
   "components": {
     "schemas": {
+      "Action": {
+        "type": "string",
+        "enum": [
+          "team_created",
+          "member_added",
+          "role_changed",
+          "member_removed"
+        ],
+        "title": "Action",
+        "description": "What the log of changes can say."
+      },
+      "ChangeOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/PersonOut"
+          },
+          "team_slug": {
+            "type": "string",
+            "title": "Team Slug"
+          },
+          "team_name": {
+            "type": "string",
+            "title": "Team Name"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "old_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "new_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "action",
+          "actor",
+          "team_slug",
+          "team_name",
+          "person",
+          "old_role",
+          "new_role"
+        ],
+        "title": "ChangeOut"
+      },
+      "CountOut": {
+        "properties": {
+          "team": {
+            "type": "string",
+            "title": "Team"
+          },
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "action",
+          "count"
+        ],
+        "title": "CountOut"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -441,6 +717,11 @@
       },
       "MeOut": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
           "email": {
             "type": "string",
             "title": "Email"
@@ -463,6 +744,7 @@
         },
         "type": "object",
         "required": [
+          "id",
           "email",
           "display_name",
           "is_platform_admin",
@@ -510,6 +792,11 @@
           "has_signed_in": {
             "type": "boolean",
             "title": "Has Signed In"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
           }
         },
         "type": "object",
@@ -518,9 +805,66 @@
           "email",
           "display_name",
           "role",
-          "has_signed_in"
+          "has_signed_in",
+          "since"
         ],
         "title": "MemberOut"
+      },
+      "OverviewOut": {
+        "properties": {
+          "people": {
+            "type": "integer",
+            "title": "People"
+          },
+          "waiting": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingOut"
+            },
+            "type": "array",
+            "title": "Waiting"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/TeamSummaryOut"
+            },
+            "type": "array",
+            "title": "Teams"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/WeekOut"
+            },
+            "type": "array",
+            "title": "Weeks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "people",
+          "waiting",
+          "teams",
+          "weeks"
+        ],
+        "title": "OverviewOut"
+      },
+      "PersonOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PersonOut"
       },
       "Role": {
         "type": "string",
@@ -532,6 +876,48 @@
         "title": "Role",
         "description": "What a person may do in one team, from least to most powerful (the order matters)."
       },
+      "ServicesOut": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "environment": {
+            "type": "string",
+            "title": "Environment"
+          },
+          "running_since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Running Since"
+          },
+          "database_ms": {
+            "type": "number",
+            "title": "Database Ms"
+          },
+          "sign_in_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sign In Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "environment",
+          "running_since",
+          "database_ms",
+          "sign_in_ms"
+        ],
+        "title": "ServicesOut",
+        "description": "For the overview page. Milliseconds are how long an answer took, null means there was none."
+      },
       "TeamDetailOut": {
         "properties": {
           "slug": {
@@ -542,10 +928,33 @@
             "type": "string",
             "title": "Name"
           },
+          "color": {
+            "type": "integer",
+            "title": "Color"
+          },
           "my_role": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_maintainer": {
+            "type": "boolean",
+            "title": "Has Maintainer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonOut"
               },
               {
                 "type": "null"
@@ -564,7 +973,11 @@
         "required": [
           "slug",
           "name",
+          "color",
           "my_role",
+          "has_maintainer",
+          "created_at",
+          "created_by",
           "members"
         ],
         "title": "TeamDetailOut"
@@ -580,13 +993,34 @@
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u202a-\\u202e\\u2066-\\u2069]*$",
             "title": "Name"
+          },
+          "maintainer": {
+            "type": "string",
+            "maxLength": 320,
+            "pattern": "^[!-?A-~]+@[!-?A-~]+\\.[!-?A-~]+$",
+            "title": "Maintainer"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMaximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
           }
         },
         "type": "object",
         "required": [
           "slug",
-          "name"
+          "name",
+          "maintainer"
         ],
         "title": "TeamIn"
       },
@@ -622,10 +1056,113 @@
             "type": "string",
             "title": "Name"
           },
+          "color": {
+            "type": "integer",
+            "title": "Color"
+          },
           "my_role": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_maintainer": {
+            "type": "boolean",
+            "title": "Has Maintainer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "color",
+          "my_role",
+          "has_maintainer",
+          "created_at"
+        ],
+        "title": "TeamOut"
+      },
+      "TeamSummaryOut": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "type": "integer",
+            "title": "Color"
+          },
+          "my_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_maintainer": {
+            "type": "boolean",
+            "title": "Has Maintainer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "people": {
+            "type": "integer",
+            "title": "People"
+          },
+          "faces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Faces"
+          },
+          "maintainers": {
+            "type": "integer",
+            "title": "Maintainers"
+          },
+          "developers": {
+            "type": "integer",
+            "title": "Developers"
+          },
+          "viewers": {
+            "type": "integer",
+            "title": "Viewers"
+          },
+          "last_change": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Change"
+          },
+          "lost_maintainer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeOut"
               },
               {
                 "type": "null"
@@ -637,9 +1174,19 @@
         "required": [
           "slug",
           "name",
-          "my_role"
+          "color",
+          "my_role",
+          "has_maintainer",
+          "created_at",
+          "people",
+          "faces",
+          "maintainers",
+          "developers",
+          "viewers",
+          "last_change",
+          "lost_maintainer"
         ],
-        "title": "TeamOut"
+        "title": "TeamSummaryOut"
       },
       "ValidationError": {
         "properties": {
@@ -680,6 +1227,56 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WaitingOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "teams": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Teams"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "teams"
+        ],
+        "title": "WaitingOut",
+        "description": "Somebody who was added to teams but has never signed in."
+      },
+      "WeekOut": {
+        "properties": {
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/CountOut"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_day",
+          "last_day",
+          "changes"
+        ],
+        "title": "WeekOut"
       }
     }
   }

@@ -6,6 +6,7 @@
 set -euo pipefail
 
 new=dockyard_restored
+export PGOPTIONS="--client-min-messages=warning"
 sql() { psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 "$@"; }
 
 # The network rules reach a new pod a moment after it starts. Until then nobody answers it.

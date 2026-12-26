@@ -185,6 +185,13 @@ def copy_images(images: list[str], node: str) -> bool:
     return True
 
 
+def give_memory_back(node: str) -> None:
+    """Docker Desktop runs in a virtual machine, which keeps in memory every file it has read: now
+    several GB of images. Windows and macOS would miss that memory. It holds only copies."""
+    if "Desktop" in read("docker", "info", "--format={{.OperatingSystem}}"):
+        read("docker", "exec", node, "sh", "-c", "sync; echo 1 > /proc/sys/vm/drop_caches")
+
+
 def cluster_state() -> str:
     """ "missing", "stopped" or "running"."""
     for cluster in json.loads(read("k3d", "cluster", "list", "--output=json")):
@@ -303,6 +310,7 @@ def up(_: argparse.Namespace) -> None:
         nodes = [f"k3d-{NAME}-server-0", f"k3d-{NAME}-agent-0"]
         list(both.map(lambda node: copy_images(list(POD_IMAGES), node), nodes))
         changed = list(both.map(lambda node: copy_images([image], node), nodes))
+    give_memory_back(nodes[0])
     step("Argo CD: from now on the cluster does what git says")
     install_argo_cd()
     put_secrets()
@@ -339,7 +347,9 @@ def run_job(recipe: str, **settings: str) -> bool:
         if ends & {"Complete", "Failed"}:
             break
         time.sleep(1)
-    print(read(*here, "logs", f"job/{job}", "--all-containers", "--ignore-errors"), end="")
+    for container in [*pod.get("initContainers", []), *pod["containers"]]:  # in this order
+        said = [*here, "logs", f"job/{job}", "--container", container["name"]]
+        subprocess.run(said, check=False, stderr=subprocess.DEVNULL)  # never started: nothing
     return "Complete" in ends
 
 

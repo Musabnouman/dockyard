@@ -267,7 +267,8 @@ def test_a_file_that_loses_a_line_is_not_kept(server: Server, folder: Path, tmp_
         b'*) exec /usr/local/bin/psql "$@" ;;\n'
         b"esac\n"
     )
-    (tools / "psql").chmod(0o755)
+    for item in (tools, tools / "psql"):
+        item.chmod(0o755)  # the job runs as somebody else
     path = "--env=PATH=/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     done = server.backup(folder, f"--volume={tools}:/tools:ro", path)
     assert done.returncode != 0

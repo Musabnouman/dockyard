@@ -30,8 +30,7 @@ spec:
         runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
-      # These run first, one after the other. If the database is not up yet they fail, and
-      # Kubernetes tries again.
+      # These run first, one after the other. The first one waits for the database.
       initContainers:
         - name: update-tables
           image: dockyard

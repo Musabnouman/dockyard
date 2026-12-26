@@ -63,7 +63,7 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 
 ## Run it
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) 28 or newer, [k3d](https://k3d.io) 5.9, [kubectl](https://kubernetes.io/docs/tasks/tools/), [Helm](https://helm.sh) 4 and [uv](https://docs.astral.sh/uv/), and about 3 GB of free memory.
+You need [Docker](https://docs.docker.com/get-started/get-docker/) 28 or newer, [k3d](https://k3d.io) 5.9, [kubectl](https://kubernetes.io/docs/tasks/tools/), [Helm](https://helm.sh) 4 and [uv](https://docs.astral.sh/uv/), and about 3 GB of free memory. The first start downloads about 1 GB.
 
 ```powershell
 git clone https://github.com/Musabnouman/dockyard.git
@@ -103,6 +103,14 @@ The database is the only thing in Dockyard that cannot be built again, so it get
 - **Restoring never destroys anything.** The backup is loaded next to the database in use and brought up to date, then the two change names. The old one stays until you delete it.
 - **Every program has its own database login.** The API can change rows, but it cannot drop a table or rewrite the log of changes. The backup job can read and nothing else.
 - **Nobody else can reach it.** Network policies close every connection that is not on a short list ([`network.yaml`](gitops/workloads/dockyard/network.yaml)).
+
+Tried on a laptop from 2016 (4 cores, 16 GB, busy with other work), with four visitors who ask without a break:
+
+| What we did | What happened |
+|---|---|
+| Deleted the database's pod | Back after 4 seconds. 4 of 2,313 requests failed, no data was lost |
+| Started a new version of Dockyard | 0 of 1,830 requests failed |
+| Deleted the whole cluster | 7 minutes later there was a new one, and the last backup was in it |
 
 What this does not do: a backup every hour means that up to one hour of changes can be lost, and a backup on the same computer does not help when its disk breaks. Copy the folder somewhere else, too.
 

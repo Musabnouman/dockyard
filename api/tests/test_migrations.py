@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import CheckConstraint, Engine, inspect, text
+from sqlalchemy import CheckConstraint, Connection, Engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from dockyard_api.models import Base
@@ -87,28 +88,43 @@ def test_0004_gives_teams_from_before_different_colours(engine: Engine):
     assert colors == [0, 1, 2, 3, 4, 5, 6, 7, 0]
 
 
-def test_two_copies_can_start_at_the_same_moment(engine: Engine):
+def update_tables(engine: Engine, database: str) -> subprocess.Popen[str]:
+    """What every new copy in the cluster does first."""
+    url = engine.url.set(database=database).render_as_string(hide_password=False)
+    return subprocess.Popen(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=API_DIR,
+        env={**os.environ, "DOCKYARD_DATABASE_URL": url, "PYTHONPATH": "src"},
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+@pytest.fixture
+def admin(engine: Engine) -> Iterator[Connection]:
+    """May create the database "dockyard_test_start". It is gone after the test."""
+    drop = text("DROP DATABASE IF EXISTS dockyard_test_start WITH (FORCE)")
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        connection.execute(drop)
+        yield connection
+        connection.execute(drop)
+
+
+def test_the_first_start_waits_for_the_database(engine: Engine, admin: Connection):
+    copy = update_tables(engine, "dockyard_test_start")
+    with pytest.raises(subprocess.TimeoutExpired):  # there is no such database yet: it waits
+        copy.wait(timeout=5)
+    admin.execute(text("CREATE DATABASE dockyard_test_start"))
+    problem = copy.communicate(timeout=60)[1]
+    assert copy.returncode == 0, problem
+
+
+def test_two_copies_can_start_at_the_same_moment(engine: Engine, admin: Connection):
     """In the cluster every new copy first brings the database up to date, so two can collide."""
-    name = "dockyard_test_two_copies"
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as admin:
-        admin.execute(text(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
-        admin.execute(text(f"CREATE DATABASE {name}"))
-        try:
-            url = engine.url.set(database=name).render_as_string(hide_password=False)
-            copies = [
-                subprocess.Popen(
-                    [sys.executable, "-m", "alembic", "upgrade", "head"],
-                    cwd=API_DIR,
-                    env={**os.environ, "DOCKYARD_DATABASE_URL": url, "PYTHONPATH": "src"},
-                    stderr=subprocess.PIPE,
-                    text=True,
-                )
-                for _ in range(3)
-            ]
-            problems = [copy.communicate(timeout=60)[1] for copy in copies]
-            assert [copy.returncode for copy in copies] == [0, 0, 0], problems
-        finally:
-            admin.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
+    admin.execute(text("CREATE DATABASE dockyard_test_start"))
+    copies = [update_tables(engine, "dockyard_test_start") for _ in range(3)]
+    problems = [copy.communicate(timeout=60)[1] for copy in copies]
+    assert [copy.returncode for copy in copies] == [0, 0, 0], problems
 
 
 def test_migrations_can_be_undone_and_redone(engine: Engine):

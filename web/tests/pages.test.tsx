@@ -7,7 +7,9 @@ import { page as browser, type Locator, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import * as api from "../src/api";
 import { loadTeam } from "../src/loaders";
+import { paint } from "../src/paints";
 import { routes } from "../src/routes";
+import type { View } from "../src/yard/scene";
 import {
   ago,
   happened,
@@ -28,7 +30,8 @@ const yard = vi.hoisted(() => {
   const asked = () => vi.fn();
   return {
     ...{ enter: asked(), show: asked(), leave: asked(), close: asked() },
-    ...{ setNight: asked(), setDown: asked(), mark: asked(), at: asked() },
+    ...{ setNight: asked(), setDown: asked(), mark: asked(), at: asked(), lookAround: asked() },
+    lost: new Promise<void>(() => {}),
   };
 });
 vi.mock("../src/yard/stage", () => ({ openStage: async () => yard }));
@@ -51,6 +54,16 @@ async function choose(page: Page, list: string, option: string) {
 
 const says = (page: Page, sentence: string) =>
   expect.element(page.getByRole("status")).toMatchTextContent(sentence);
+
+/** The one big number of a page and what it counts, such as "2 things need you". */
+function bigNumber() {
+  const [big, ...others] = document.querySelectorAll<HTMLElement>(".big");
+  expect(others, "one number per page").toEqual([]);
+  const number = big?.querySelector(".for-screen-readers") ?? big?.querySelector("b");
+  const words = big?.lastElementChild?.textContent?.replace(/\s+/g, " ");
+  return big && `${number?.textContent} ${words}`;
+}
+const lightOfThePage = () => document.documentElement.style.getPropertyValue("--ambient");
 
 const controls = (page: Page) => [
   ...page.getByRole("combobox").elements(),
@@ -125,10 +138,24 @@ describe("the overview", () => {
     });
   };
 
-  test.each<[title: string, text: string, link: string | null, () => void]>([
-    ["Nothing needs you", "Payments has a maintainer.", "See all activity", () => {}],
-    ["Payments has no maintainer", "You removed Max 5 days ago.", "Choose a maintainer", lost],
+  type Situation = [string, title: string, text: string, link: string | null, () => void];
+  test.each<Situation>([
     [
+      "0 things need you",
+      "Nothing needs you",
+      "Payments has a maintainer.",
+      "See all activity",
+      () => {},
+    ],
+    [
+      "1 thing needs you",
+      "Payments has no maintainer",
+      "You removed Max 5 days ago.",
+      "Choose a maintainer",
+      lost,
+    ],
+    [
+      "2 things need an admin",
       "2 teams have no maintainer",
       "who is in Payments and Ghosts.",
       "Go to Payments", // Mia is no admin here, so this is all she can do about it
@@ -138,6 +165,7 @@ describe("the overview", () => {
       },
     ],
     [
+      "1 thing needs an admin",
       "The sign-in service is silent",
       "Nobody else gets in",
       null,
@@ -147,16 +175,21 @@ describe("the overview", () => {
       },
     ],
     [
+      "? things need an admin", // whoever cannot ask cannot count
       "Dockyard does not answer",
       "may be out of date",
       null,
       () => vi.mocked(api.getServices).mockRejectedValue(refuse(0)),
     ],
-    ["You are not in a team yet", "to add mia@example.com.", null, noTeams],
-  ])("begins with what matters today: %s", async (title, text, link, prepare) => {
+    ["", "You are not in a team yet", "to add mia@example.com.", null, noTeams],
+  ])("begins with the one number that matters: %s, %s", async (number, title, ...rest) => {
+    const [text, link, prepare] = rest;
     prepare();
     const page = await open("/");
     await expect.element(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+    expect(bigNumber() ?? "").toBe(number);
+    // Something needs somebody? Then the whole page stands in the light of the warning lamp.
+    expect(lightOfThePage()).toBe(/^(0|$)/.test(number) ? "var(--moon)" : "var(--warn)");
     const words = page.getByRole("main");
     await expect.element(words).toMatchTextContent(text);
     if (link) await expect.element(words.getByRole("link", { name: link }).first()).toBeVisible();
@@ -559,6 +592,104 @@ describe("the frame around the pages", () => {
     } finally {
       await browser.viewport(1280, 800);
     }
+  });
+});
+
+describe("the yard behind the pages", () => {
+  const theWords = () => document.querySelector(".say")?.getBoundingClientRect() as DOMRect;
+  /** How far the yard has to be quiet, and how far it is. */
+  const edges = ({ right, top, bottom }: DOMRect) =>
+    [right, top, bottom].map((edge) => `${Math.round(edge)}px`);
+  const reach = () => {
+    const yard = document.querySelector<HTMLElement>(":is(.app, .gate) > .yard")?.style;
+    const names = ["--words", "--words-top", "--words-bottom"];
+    return names.map((name) => yard?.getPropertyValue(name));
+  };
+
+  /** The part of the picture into which the camera puts the containers, in pixels of the window. */
+  function free() {
+    const [box, first] = yard.enter.mock.lastCall as [HTMLElement, View];
+    const { margins: m } = (yard.show.mock.lastCall?.[0] as View | undefined) ?? first;
+    const { left, top, right, bottom } = box.getBoundingClientRect();
+    if (!m) throw new Error("the camera does not know where the words are");
+    return {
+      left: left + m.left,
+      top: top + m.top,
+      right: right - m.right,
+      bottom: bottom - m.bottom,
+    };
+  }
+
+  // Page and camera have to agree about when a window is narrow.
+  test.each([
+    [320, 640],
+    [390, 800],
+    [900, 700],
+    [1151, 700],
+    [1152, 700],
+    [1536, 730],
+    [2560, 1300],
+  ])("at %i by %i pixels no container stands behind the words", async (width, height) => {
+    await browser.viewport(width, height);
+    try {
+      for (const address of ["/", "/activity", "/teams/payments", "/sign-in"]) {
+        vi.clearAllMocks();
+        if (address === "/sign-in") vi.mocked(api.getMe).mockRejectedValue(refuse(401));
+        const page = await open(address);
+        await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expect.poll(() => yard.enter.mock.calls).not.toEqual([]);
+        await document.fonts.ready;
+        expect(bigNumber() !== undefined).toBe(address !== "/sign-in");
+        await expect.poll(reach).toEqual(edges(theWords()));
+        await expect
+          .poll(() => {
+            const words = theWords();
+            const { left, top, right, bottom } = free();
+            const beside = left >= words.right || right <= words.left;
+            const aboveOrBelow = top >= words.bottom || bottom <= words.top;
+            return {
+              clear: beside || aboveOrBelow,
+              room: right - left > 200 && bottom - top > 100,
+            };
+          })
+          .toEqual({ clear: true, room: true });
+        await page.unmount();
+      }
+    } finally {
+      await browser.viewport(1280, 800);
+    }
+  });
+
+  test("a page stands in its team's colour, and in amber while nobody is in charge", async () => {
+    const page = await open("/teams/payments");
+    await expect.element(page.getByRole("heading", { name: "Payments" })).toBeVisible();
+    expect(lightOfThePage()).toBe(paint(world.team.color));
+    await page.unmount();
+    members(({ role }) => role !== "maintainer");
+    const again = await open("/teams/payments");
+    await expect.element(again.getByRole("heading", { name: "Payments" })).toBeVisible();
+    expect(bigNumber()).toBe("0 maintainers");
+    expect(lightOfThePage()).toBe("var(--warn)");
+  });
+
+  test("when the graphics chip takes the yard back, a still picture takes its place", async () => {
+    const still = () => document.querySelector(".yard-still");
+    const { promise, finish } = later(() => {});
+    yard.lost = promise;
+    const page = await open("/");
+    await expect.poll(() => yard.enter.mock.calls).toHaveLength(1);
+    expect(still()).toBeNull();
+    finish();
+    await expect.poll(still).not.toBeNull();
+    // The picture is as quiet behind the words as the yard was, also when they move.
+    await browser.viewport(700, 800);
+    await expect.poll(reach).toEqual(edges(theWords()));
+    await browser.viewport(1280, 800);
+    await expect.poll(reach).toEqual(edges(theWords()));
+    yard.lost = new Promise<void>(() => {}); // the next page may try again
+    await page.getByRole("link", { name: "Activity", exact: true }).click();
+    await expect.poll(() => yard.enter.mock.calls).toHaveLength(2);
+    expect(still()).toBeNull();
   });
 });
 

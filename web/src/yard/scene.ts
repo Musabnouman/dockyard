@@ -4,13 +4,16 @@ import { animate } from "motion";
 import {
   AmbientLight,
   Box3,
+  BoxGeometry,
   Color,
   DirectionalLight,
+  Fog,
   Group,
   HemisphereLight,
   type Material,
   Mesh,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   NeutralToneMapping,
   PCFShadowMap,
@@ -23,6 +26,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
+import { buildBeacons } from "./beacon";
 import {
   bareSteel,
   HEIGHT,
@@ -33,7 +37,8 @@ import {
   WIDTH,
 } from "./container";
 import { buildHoist } from "./hoist";
-import { asphalt, fadingOut, underBox, wear } from "./surfaces";
+import { buildShore } from "./shore";
+import { asphalt, underBox, wear } from "./surfaces";
 
 export type Cargo = { id: string; name: string; color: string; ink: string; dark?: boolean };
 /** How much room the page needs around the stacks, in pixels. */
@@ -46,19 +51,31 @@ export type View = {
   margins?: Margins;
   /** Stand close to this one and leave the others in the dark. */
   only?: string | null;
+  /** These get a warning lamp. */
+  needy?: string[];
   side?: number;
   up?: number;
   /** How long the camera may take to get there. */
   seconds?: number;
 };
 
+const STANDING = { side: 0.42, up: 0.012 }; // from where the eye looks, in radians
 const GAP = 1; // between two stacks
 const DARK = 0.16; // how much light is left on a container that stands in the dark
 const MOST_DOTS = 1.3e6; // a small graphics chip keeps up with this many
+const LENS = 32; // degrees across the shorter side of the picture: about what an eye takes in at once
+const QUAY = { behind: 15, before: 125, wide: 280 }; // metres of ground around the containers
 const LIGHT = {
-  night: { air: 0.8, sky: 0.2, key: 0.5, rim: 3.2, flood: 2300, ground: "#33322f", paint: 0.34 },
-  day: { air: 2.6, sky: 1.5, key: 3.1, rim: 0.3, flood: 0, ground: "#d9dad7", paint: 0.9 },
+  night: {
+    ...{ air: 0.62, sky: 0.34, key: 0.45, rim: 3.4, flood: 2700, paint: 0.34, shore: 1 },
+    ...{ ground: "#3a3a3a", fog: "#0e151b" },
+  },
+  day: {
+    ...{ air: 2.6, sky: 1.5, key: 3.1, rim: 0.3, flood: 0, paint: 0.9, shore: 0 },
+    ...{ ground: "#d9dad7", fog: "#c3cbd0" },
+  },
 };
+const LAMPS = ["air", "sky", "key", "rim", "flood", "paint", "shore"] as const;
 
 /**
  * Which stack and which level: as few stacks as fit the shape of the picture, higher to the right,
@@ -92,7 +109,9 @@ export function createYard(
   const sharpest = Math.min(window.devicePixelRatio, 1.75);
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(10, 1, 1, 900);
+  const camera = new PerspectiveCamera(LENS, 1, 0.5, 900);
+  const fog = new Fog("#000000");
+  scene.fog = fog;
 
   // Lights
   const air = new AmbientLight("#ffffff"); // from everywhere, as on a hazy day
@@ -110,22 +129,31 @@ export function createYard(
   flood.position.set(13, 19, 17);
   scene.add(air, sky, key, key.target, rim, flood, flood.target);
 
-  // The ground fades out towards the edges, so the picture has no frame.
-  const wet = asphalt();
+  // The quay: wet ground up to a stone edge, then the water with the harbour behind it
+  const { shore, light: lightShore, stand: placeShore } = buildShore();
+  scene.add(shore);
+  const wet = asphalt(QUAY.wide, QUAY.behind + QUAY.before);
   const ground = new Mesh(
-    new PlaneGeometry(120, 90).rotateX(-Math.PI / 2),
-    new MeshStandardMaterial({
+    new PlaneGeometry(QUAY.wide, QUAY.behind + QUAY.before)
+      .rotateX(-Math.PI / 2)
+      .translate(0, 0, (QUAY.before - QUAY.behind) / 2),
+    new MeshPhysicalMaterial({
       map: wet,
       roughnessMap: wet,
       roughness: 0.92,
-      transparent: true,
-      alphaMap: fadingOut(),
-      depthWrite: false, // what it mirrors lies below it
+      specularIntensity: 0.32, // otherwise the light from behind turns the whole ground blue
+      transparent: true, // drawn first: what it mirrors lies below it
+      depthWrite: false,
     }),
   );
   ground.receiveShadow = true;
   ground.renderOrder = -2;
-  scene.add(ground);
+  const stone = new MeshStandardMaterial({ color: "#8f8c85", roughness: 0.9 });
+  const edge = new Mesh(
+    new BoxGeometry(QUAY.wide, 0.34, 0.8).translate(0, 0.17, -QUAY.behind),
+    stone,
+  );
+  scene.add(ground, edge);
   const paint = new MeshBasicMaterial({ color: "#ffffff", transparent: true });
   const bays = new Group();
   scene.add(bays);
@@ -154,7 +182,8 @@ export function createYard(
   scene.add(yard, water);
 
   const { hoist, holdAt } = buildHoist();
-  scene.add(hoist);
+  const { beacons, put: putBeacons, flash, dim: dimBeacons } = buildBeacons();
+  scene.add(hoist, beacons);
 
   type Placed = ReturnType<typeof build> & { cargo: Cargo; home: Vector3; share: number };
   let placed: Placed[] = [];
@@ -270,12 +299,12 @@ export function createYard(
   });
 
   // The camera, and the floodlight that follows what it looks at
-  const angle = { side: 0.44, up: 0.17 };
+  const angle = { ...STANDING };
   let only: string | null = null; // the container the camera looks at; otherwise all of them
   const look = { side: 0, up: 0 }; // follows the pointer a little
   const looking = { side: 0, up: 0 }; // where the pointer wants it
   const view = {
-    ...{ x: 0, y: 0, z: 0, distance: 120, side: angle.side, up: angle.up, right: 0, down: 0 },
+    ...{ x: 0, y: 0, z: 0, distance: 60, side: angle.side, up: angle.up, right: 0, down: 0 },
     ...{ lampX: 0, lampY: 19, lampZ: 17, spotX: 0, spotY: 0, cone: 0.5, farther: 1 },
   };
   let flight: { stop(): void } | null = null;
@@ -289,6 +318,9 @@ export function createYard(
     );
     camera.lookAt(view.x, view.y, view.z);
     camera.updateMatrixWorld();
+    placeShore(camera.position, view.side);
+    fog.near = Math.max(24, view.distance * 0.62); // it begins in front of the containers, never on them
+    fog.far = fog.near * 5;
   }
 
   /** Find the place from which the stacks fill the free part of the picture, then go there. */
@@ -303,6 +335,8 @@ export function createYard(
     }
     renderer.shadowMap.needsUpdate = true;
     camera.aspect = width / height;
+    const half = Math.tan((LENS * Math.PI) / 360) / Math.min(1, camera.aspect);
+    camera.fov = (Math.atan(half) * 360) / Math.PI;
     camera.clearViewOffset();
     camera.updateProjectionMatrix();
     const from = { ...view };
@@ -332,9 +366,9 @@ export function createYard(
     );
     const free = area();
     Object.assign(look, { side: 0, up: 0 });
-    Object.assign(view, { x: middle.x, y: middle.y, z: middle.z }, angle);
+    Object.assign(view, { x: middle.x, y: middle.y, z: middle.z, distance: 90 }, angle);
     let seen = new Box3();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 14; i++) {
       aim();
       seen = new Box3().setFromPoints(corners.map((corner) => corner.clone().project(camera)));
       const { x, y } = seen.getSize(new Vector3());
@@ -359,7 +393,8 @@ export function createYard(
       spotX: spot.x,
       spotY: spot.y,
     });
-    view.cone = Math.atan((size.x * 0.62 + 4) / lamp.distanceTo(spot));
+    // All of them, or only the one that the page is about
+    view.cone = Math.atan((size.x * 0.7 + (only ? 1.5 : 7)) / lamp.distanceTo(spot));
     view.farther = lamp.distanceTo(spot) / 27; // as bright on a large yard as on a small one
 
     const to = { ...view };
@@ -388,6 +423,7 @@ export function createYard(
   // Light
   const now = { ...(night ? LIGHT.night : LIGHT.day) };
   const groundColor = new Color(now.ground);
+  fog.color.set(now.fog);
   function shine() {
     air.intensity = now.air;
     sky.intensity = now.sky;
@@ -398,6 +434,8 @@ export function createYard(
     flood.position.set(view.lampX, view.lampY, view.lampZ);
     flood.target.position.set(view.spotX, view.spotY, 0);
     paint.opacity = now.paint;
+    lightShore(now.shore);
+    dimBeacons(now.shore);
     (ground.material as MeshStandardMaterial).color.copy(groundColor);
   }
   shine();
@@ -405,14 +443,14 @@ export function createYard(
   function setNight(value: boolean, seconds = 0.7) {
     const [from, to] = [{ ...now }, value ? LIGHT.night : LIGHT.day];
     const [dark, light] = [groundColor.clone(), new Color(to.ground)];
+    const [mist, clear] = [fog.color.clone(), new Color(to.fog)];
     animate(0, 1, {
       duration: still ? 0 : seconds,
       ease: "easeInOut",
       onUpdate(t) {
-        for (const lamp of ["air", "sky", "key", "rim", "flood", "paint"] as const) {
-          now[lamp] = from[lamp] + (to[lamp] - from[lamp]) * t;
-        }
+        for (const lamp of LAMPS) now[lamp] = from[lamp] + (to[lamp] - from[lamp]) * t;
         groundColor.lerpColors(dark, light, t);
+        fog.color.lerpColors(mist, clear, t);
         shine();
         draw();
       },
@@ -507,6 +545,29 @@ export function createYard(
     await lower(0, 1, 3.3, (t) => hang(id, height, 0.09 * Math.sin(t * 11) * (1 - t) ** 2));
   }
 
+  /** The lamps flash for some seconds. After that they only shine. */
+  let flashing: { stop(): void } | null = null;
+  let calling = "";
+  function call(needy: string[]) {
+    const homes = placed.filter(({ cargo }) => needy.includes(cargo.id)).map(({ home }) => home);
+    putBeacons(homes);
+    if (needy.join() === calling) return;
+    calling = needy.join();
+    flashing?.stop();
+    flash(1);
+    if (still || homes.length === 0) return;
+    flashing = animate(0, 1, {
+      duration: 4.4,
+      ease: "linear",
+      onUpdate(t) {
+        const turn = Math.max(0, Math.cos(t * 5 * 2 * Math.PI)) ** 2; // five times round
+        const calm = Math.max(0, (t - 0.8) / 0.2);
+        flash(turn + (1 - turn) * Math.max(0.12, calm));
+        draw();
+      },
+    });
+  }
+
   const same = (a: Cargo[], b: Cargo[]) =>
     a.length === b.length &&
     a.every(
@@ -521,7 +582,7 @@ export function createYard(
     );
     margins = next.margins ?? margins;
     only = next.only ?? null;
-    Object.assign(angle, { side: next.side ?? 0.44, up: next.up ?? 0.17 });
+    Object.assign(angle, { side: next.side ?? STANDING.side, up: next.up ?? STANDING.up });
     crane?.stop();
     marked = hanging = null;
     hoist.visible = false;
@@ -529,6 +590,7 @@ export function createYard(
       for (const { cargo } of placed) hang(cargo.id, 0);
       frame(next.seconds);
     } else setCargo(next.cargo, next.places);
+    call(next.needy ?? []);
   }
 
   /** A little more light on the container under the pointer. */
@@ -564,6 +626,7 @@ export function createYard(
     },
     dispose() {
       flight?.stop();
+      flashing?.stop();
       crane?.stop();
       cancelAnimationFrame(waiting);
       for (const one of [...placed, ...leaving]) one.free();
@@ -588,7 +651,7 @@ function mirrored<Kind extends Material>(material: Kind): Kind {
       .replace("#include <common>", "#include <common>\nvarying float vDepth;")
       .replace(
         "#include <opaque_fragment>",
-        "diffuseColor.a *= 0.42 * exp(-1.15 * vDepth);\n#include <opaque_fragment>",
+        "diffuseColor.a *= 0.55 * exp(-0.3 * vDepth);\n#include <opaque_fragment>",
       );
   };
   return copy;

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { Icon } from "../components/Icon";
 import { Logo } from "../components/Mark";
@@ -21,28 +21,29 @@ const UNKNOWN = "Dockyard could not confirm who you are. Tell a platform admin i
 export function SignInPage() {
   const [search] = useSearchParams();
   const problem = search.get("problem");
+  const words = useRef<HTMLDivElement>(null);
   useEffect(() => {
     document.title = "Sign in | Dockyard";
   }, []);
   return (
     <main className="gate night" tabIndex={-1}>
-      <Yard look="gate" alwaysNight />
+      <Yard look="gate" words={words} alwaysNight />
       <p className="brand">
         <Logo size={32} />
         Dockyard
       </p>
-      <div className="say">
+      <div className="say" ref={words}>
         <h1>Sign in</h1>
         <p>Use your company account. Only people who were added to a team can get in.</p>
         {problem !== null && (
           <p className="notice" role="alert">
-            <Icon name="triangle-alert" size={18} width={2} className="warn" />
+            <Icon name="triangle-alert" width={2} className="warn" />
             {PROBLEMS.get(problem) ?? UNKNOWN}
           </p>
         )}
         {/* A plain link, not a jump inside the app: the API answers this address itself and
             sends the browser on to the company's sign-in service. */}
-        <a className="button button-large" href="/auth/login">
+        <a className="button" href="/auth/login">
           Continue
         </a>
       </div>

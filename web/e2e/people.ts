@@ -8,8 +8,21 @@ export async function signIn(page: Page, name: string, password = "dockyard-demo
   await page.locator("button[type=submit]").click();
 }
 
-type Wishes = { theme?: "night" | "day"; calm?: boolean };
+type Wishes = {
+  theme?: "night" | "day";
+  calm?: boolean;
+  /** A computer that cannot draw in 3D. */
+  flat?: boolean;
+};
 type Visit = (name?: string, wishes?: Wishes) => Promise<Page>;
+
+function without3D() {
+  const canvas = HTMLCanvasElement.prototype;
+  const get = canvas.getContext as (...wish: unknown[]) => unknown;
+  canvas.getContext = function (this: HTMLCanvasElement, kind: string, ...wishes: unknown[]) {
+    return kind.startsWith("webgl") ? null : get.call(this, kind, ...wishes);
+  } as typeof canvas.getContext;
+}
 
 export const test = base.extend<{ visit: Visit }>({
   /**
@@ -19,13 +32,14 @@ export const test = base.extend<{ visit: Visit }>({
   visit: async ({ browser, baseURL }, use) => {
     const problems: string[] = [];
     const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = [];
-    await use(async (name, { theme = "night", calm = false } = {}) => {
+    await use(async (name, { theme = "night", calm = false, flat = false } = {}) => {
       const chosen = [{ name: "dockyard:theme", value: theme }];
       const context = await browser.newContext({
         reducedMotion: calm ? "reduce" : null,
         storageState: { cookies: [], origins: [{ origin: baseURL ?? "", localStorage: chosen }] },
       });
       contexts.push(context);
+      if (flat) await context.addInitScript(without3D);
       context.on("weberror", (crash) => problems.push(crash.error().message));
       context.on("console", (message) => {
         if (message.text().includes("Content Security Policy")) problems.push(message.text());

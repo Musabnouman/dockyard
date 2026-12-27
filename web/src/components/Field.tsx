@@ -37,7 +37,7 @@ export function Field({ label, hint, error, ...input }: Props) {
       )}
       {error && (
         <p className="hint hint-bad" id={`${id}-error`}>
-          <Icon name="circle-alert" size={14} width={2} />
+          <Icon name="circle-alert" width={2} />
           {error}
         </p>
       )}
@@ -51,7 +51,7 @@ export function FormProblem({ children }: { children: ReactNode }) {
     <div role="alert">
       {children && (
         <p className="hint hint-bad">
-          <Icon name="circle-alert" size={14} width={2} />
+          <Icon name="circle-alert" width={2} />
           {children}
         </p>
       )}

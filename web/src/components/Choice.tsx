@@ -24,7 +24,7 @@ export function Choice<Value extends string>(props: Props<Value>) {
     >
       <Select.Trigger className={className} aria-label={label}>
         <Select.Value />
-        <Icon name="chevron-down" size={15} />
+        <Icon name="chevron-down" />
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner
@@ -39,7 +39,7 @@ export function Choice<Value extends string>(props: Props<Value>) {
                 <Select.Item key={key} value={key} className="menu-item">
                   <Select.ItemText>{name}</Select.ItemText>
                   <Select.ItemIndicator className="menu-check">
-                    <Icon name="check" size={16} width={2.25} />
+                    <Icon name="check" width={2.25} />
                   </Select.ItemIndicator>
                 </Select.Item>
               ))}

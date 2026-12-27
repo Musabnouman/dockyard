@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, type RefObject, useMemo, useRef, useState } from "react";
 import { Link, useLoaderData, useNavigate } from "react-router";
 import { type Me, type Member, type Role, removeMember, setMember, type TeamDetail } from "../api";
+import { Big } from "../components/Big";
 import { Choice } from "../components/Choice";
 import { Feed } from "../components/Feed";
 import { Field, FormProblem, useFocusFirstError } from "../components/Field";
@@ -10,12 +11,13 @@ import { Face } from "../components/Mark";
 import { Modal, ModalText, ModalTitle } from "../components/Modal";
 import { Page } from "../components/Page";
 import type { loadTeam } from "../loaders";
+import { paint } from "../paints";
 import { EMAIL } from "../rules";
 import { useShell } from "../shell";
 import { useSay } from "../status";
 import { useSave } from "../useSave";
 import { count, date, list, roleName } from "../words";
-import { cargoOf } from "../yard/views";
+import { cargoOf, needyOf } from "../yard/views";
 import { Yard } from "../yard/Yard";
 
 const ROLES = (["viewer", "developer", "maintainer"] as const).map(
@@ -28,8 +30,10 @@ export function TeamPage() {
   const shell = useShell();
   const navigate = useNavigate();
   const words = useRef<HTMLDivElement>(null);
+  const board = useRef<HTMLDivElement>(null);
   const email = useRef<HTMLInputElement>(null);
   const cargo = useMemo(() => cargoOf(shell?.teams ?? [], team.slug), [shell?.teams, team.slug]);
+  const needy = useMemo(() => needyOf([team]), [team]);
   if (!shell) return null;
   // Only decides which controls to show. The API decides what is allowed, on every request.
   const mayChange = shell.me.is_platform_admin || team.my_role === "maintainer";
@@ -41,29 +45,38 @@ export function TeamPage() {
   }
 
   return (
-    <Page title={team.name} within="Teams">
-      <section className="hero hero-team">
+    <Page
+      title={team.name}
+      within="Teams"
+      light={team.has_maintainer ? paint(team.color) : "var(--warn)"}
+      yard={
         <Yard
           look="one"
           cargo={cargo}
           only={team.slug}
+          needy={needy}
           words={words}
+          below={board}
           onPick={(slug) => navigate(`/teams/${slug}`)}
         />
+      }
+    >
+      <section className="hero hero-team">
         <div className="say" ref={words}>
-          <h1 className={team.name.length > 24 ? "long" : undefined}>{team.name}</h1>
+          <HowMany team={team} />
+          <h1>{team.name}</h1>
           <p>{lead(team, shell.me)}</p>
           {mayChange && (
             <div className="row">
               <button type="button" className="button" onClick={goToForm}>
-                <Icon name="user-plus" size={17} width={2} />
+                <Icon name="user-plus" width={2} />
                 Add someone
               </button>
             </div>
           )}
         </div>
       </section>
-      <div className="board">
+      <div className="board" ref={board}>
         <div className="col">
           <People team={team} me={shell.me} mayChange={mayChange} email={email} />
         </div>
@@ -86,17 +99,25 @@ export function TeamPage() {
   );
 }
 
+/** People, unless nobody of them can run the team: then that is the number to know. */
+function HowMany({ team: { members, has_maintainer: hasOne } }: { team: TeamDetail }) {
+  if (!hasOne) return <Big number={0}>maintainers</Big>;
+  return <Big number={members.length}>{members.length === 1 ? "person" : "people"}</Big>;
+}
+
 function lead(team: TeamDetail, me: Me) {
-  const { members, created_by: by } = team;
+  const { members, created_by: by, has_maintainer: hasOne } = team;
   const missing = members.filter((member) => !member.has_signed_in).length;
   const people =
-    members.length === 0 ? "Nobody is in this team" : count(members.length, "person", "people");
-  const all = missing === members.length ? "none of them signed in" : null;
-  const some = `${missing} of them ${missing === 1 ? "has" : "have"} not signed in`;
-  const who = members.length === 1 ? "not signed in" : (all ?? some);
+    members.length === 0 ? "nobody is in this team" : count(members.length, "person", "people");
+  const all = missing === members.length ? "none of them signed in yet" : null;
+  const some = `${missing} of them ${missing === 1 ? "has" : "have"} not signed in yet`;
+  const who = members.length === 1 ? "not signed in yet" : (all ?? some);
   const creator = by && (by.id === me.id ? "You" : by.name);
   const day = date(new Date(team.created_at));
-  return `${people}${missing > 0 ? `, ${who} yet` : ""}. ${
+  // The number above already says how many people there are, unless none of them runs the team.
+  const first = [!hasOne && people, missing > 0 && who].filter(Boolean).join(", ");
+  return `${first && `${first.charAt(0).toUpperCase()}${first.slice(1)}. `}${
     creator ? `${creator} created this team` : "This team was created"
   } on ${day}.`;
 }
@@ -153,7 +174,7 @@ function People({ team, me, mayChange, email }: PeopleProps) {
         </h2>
         {!team.has_maintainer && (
           <p className="note">
-            <Icon name="triangle-alert" size={16} width={2} className="warn" />
+            <Icon name="triangle-alert" width={2} className="warn" />
             Nobody here is maintainer.{mayChange && " Make someone maintainer below."}
           </p>
         )}
@@ -212,7 +233,7 @@ function People({ team, me, mayChange, email }: PeopleProps) {
                     <span>{date(new Date(member.since))}</span>
                     {!member.has_signed_in && (
                       <small>
-                        <Icon name="clock" size={13} width={2} />
+                        <Icon name="clock" width={2} />
                         has not signed in yet
                       </small>
                     )}
@@ -224,7 +245,7 @@ function People({ team, me, mayChange, email }: PeopleProps) {
                       aria-label={isMe ? `Leave ${team.name}` : `Remove ${who}`}
                       onClick={() => setQuestion({ member, role: null })}
                     >
-                      <Icon name="user-minus" size={17} />
+                      <Icon name="user-minus" />
                     </button>
                   )}
                 </div>
@@ -323,7 +344,7 @@ function Ask({ member, role, team, me, isLast, onClose }: AskProps) {
       <ModalText>{texts.text}</ModalText>
       {isLast && (
         <p className="note">
-          <Icon name="triangle-alert" size={16} width={2} className="warn" />
+          <Icon name="triangle-alert" width={2} className="warn" />
           Nobody will be left who can manage the team, except platform admins.
         </p>
       )}

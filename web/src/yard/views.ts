@@ -1,21 +1,22 @@
-/** What stands in the yard on each page, and from where the page looks at it. */
+/** What stands in the yard behind each page, and from where the page looks at it. */
 
 import { PAINTS } from "../paints";
 import type { Cargo, Place, View } from "./scene";
 
-export type Look = "all" | "one" | "gate" | "nothing" | "sample";
+export type Look = "all" | "log" | "one" | "gate" | "nothing" | "sample";
 
 /** The picture, and where the words of the page are in it. In pixels from its upper left corner. */
 export type Room = {
   width: number;
   height: number;
+  /** The words stand above or below the containers, not beside them. */
+  narrow: boolean;
   words?: { top: number; right: number; bottom: number };
-  /** Something under the yard that must stay readable. */
+  /** The panels begin here. */
   below?: { top: number };
 };
 
 const MOST = 24; // more containers would only be small, and slow
-const NARROW = 860; // from here on the words stand above or below the yard, not beside it
 
 type Team = { slug: string; name: string; color: number; created_at?: string };
 
@@ -35,6 +36,10 @@ export function cargoOf(teams: Team[], needed?: string): Cargo[] {
     return { id: slug, name, color: steel, ink };
   });
 }
+
+/** The teams that need somebody: a lamp flashes on their containers. */
+export const needyOf = (teams: { slug: string; has_maintainer: boolean }[]) =>
+  teams.filter((team) => !team.has_maintainer).map(({ slug }) => slug);
 
 // Containers that belong to nobody, in the dark behind the sign-in page: colour, stack, level
 const STRANGERS = [
@@ -64,20 +69,20 @@ export const DOCKYARD: Cargo = {
 };
 
 export function viewOf(look: Look, room: Room, cargo: Cargo[], only: string | null): View {
-  const { width: w, height: h, words = { top: h, right: 0, bottom: 0 }, below } = room;
-  const narrow = w < NARROW;
-  const close = { side: 0.5, up: 0.12 };
-  if (look === "all") {
+  const { width: w, height: h, narrow, words = { top: h, right: 0, bottom: 0 }, below } = room;
+  const covered = h - Math.min(h, below?.top ?? h); // by the panels, at the bottom
+  if (look === "all" || look === "log") {
     const margins = narrow
-      ? { left: 18, right: 18, top: words.bottom + 24, bottom: h - (below?.top ?? h) + 34 }
-      : { left: Math.max(470, words.right + 20), right: 48, top: 104, bottom: 70 };
-    return { cargo, margins };
+      ? { left: 24, right: 24, top: words.bottom + 32, bottom: covered + 40 }
+      : { left: words.right + 64, right: 72, top: 104, bottom: covered + 72 };
+    // The log looks at the same teams from the other end of the quay.
+    return look === "all" ? { cargo, margins } : { cargo, margins, side: -0.42 };
   }
   if (look === "one") {
     const margins = narrow
-      ? { left: w * 0.14, right: w * 0.12, top: 100, bottom: h - words.top + 24 }
-      : { left: Math.max(w * 0.55, words.right + 30), right: 74, top: 84, bottom: 70 };
-    return { cargo, only, ...close, margins };
+      ? { left: w * 0.12, right: w * 0.1, top: 96, bottom: h - words.top + 32 }
+      : { left: Math.max(w * 0.52, words.right + 48), right: 96, top: 96, bottom: covered + 64 };
+    return { cargo, only, side: 0.5, up: 0.06, margins };
   }
   if (look === "gate") {
     const margins = narrow
@@ -87,18 +92,18 @@ export function viewOf(look: Look, room: Room, cargo: Cargo[], only: string | nu
       cargo: [...strangers, DOCKYARD],
       places: [...theirPlaces, { stack: 2, level: 0 }],
       only: DOCKYARD.id,
-      ...{ side: 0.5, up: 0.1, margins },
+      ...{ side: 0.5, up: 0.05, margins },
     };
   }
   if (look === "nothing") {
     const margins = narrow
       ? { left: -w * 0.3, right: -w * 0.3, top: words.bottom + 40, bottom: h * 0.12 }
       : {
-          left: Math.max(w * 0.364, words.right + 24),
-          ...{ right: -w * 0.136, top: h * 0.215, bottom: h * 0.24 },
+          left: Math.max(w * 0.42, words.right + 24),
+          ...{ right: -w * 0.1, top: h * 0.215, bottom: h * 0.24 },
         };
-    return { cargo: strangers, places: theirPlaces, side: 0.5, up: 0.1, margins };
+    return { cargo: strangers, places: theirPlaces, side: 0.5, up: 0.05, margins };
   }
   const margins = { left: w * 0.12, right: w * 0.12, top: h * 0.33, bottom: h * 0.24 };
-  return { cargo, side: 0.5, up: 0.14, margins };
+  return { cargo, side: 0.5, up: 0.1, margins };
 }

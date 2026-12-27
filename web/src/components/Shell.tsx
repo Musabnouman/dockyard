@@ -93,7 +93,7 @@ function Side() {
         aria-keyshortcuts="Control+K Meta+K"
         onClick={() => open("search")}
       >
-        <Icon name="search" size={17} />
+        <Icon name="search" />
         Search
         <span className="keys" aria-hidden="true">
           {isMac ? "⌘ K" : "Ctrl K"}
@@ -116,7 +116,7 @@ function Side() {
                 aria-label="New team"
                 onClick={() => open("new-team")}
               >
-                <Icon name="plus" size={16} />
+                <Icon name="plus" />
               </button>
             )}
           </div>
@@ -151,7 +151,7 @@ function SideLink({ to, glyph, problem, children }: SideLinkProps) {
         <span className="side-name">{children}</span>
         {problem && (
           <>
-            <Icon name="triangle-alert" size={15} width={2} className="warn" />
+            <Icon name="triangle-alert" width={2} className="warn" />
             <span className="for-screen-readers">, {problem}</span>
           </>
         )}
@@ -168,9 +168,9 @@ function HealthLine({ health }: { health: Health }) {
   return (
     <p className="health">
       {bad ? (
-        <Icon name="triangle-alert" size={16} width={2} className="warn" />
+        <Icon name="triangle-alert" width={2} className="warn" />
       ) : (
-        <Icon name="circle-check" size={16} width={2} className={health ? "good" : undefined} />
+        <Icon name="circle-check" width={2} className={health ? "good" : undefined} />
       )}
       {bad || (health ? "All services answer" : "Asking the services")}
     </p>
@@ -189,7 +189,7 @@ function Me() {
           <b>{me.display_name}</b>
           <small>{me.is_platform_admin ? "Platform admin" : count(me.teams.length, "team")}</small>
         </span>
-        <Icon name="chevrons-up-down" size={16} />
+        <Icon name="chevrons-up-down" />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner side="top" align="start" sideOffset={6} className="menu-place">
@@ -197,7 +197,7 @@ function Me() {
             <p className="menu-note">{me.email}</p>
             <Menu.Item className="menu-item" onClick={signOut}>
               Sign out
-              <Icon name="log-out" size={16} />
+              <Icon name="log-out" />
             </Menu.Item>
           </Menu.Popup>
         </Menu.Positioner>

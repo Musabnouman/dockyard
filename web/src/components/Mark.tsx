@@ -18,7 +18,7 @@ export function Logo({ size = 28 }: { size?: number }) {
 }
 
 /** A team's container from the side, in the colour of the team. */
-export function Crate({ color, width = 22 }: { color: number; width?: number }) {
+export function Crate({ color, width = 24 }: { color: number; width?: number }) {
   const height = width / 2;
   const ribs = Math.round(width / 4.4);
   return (

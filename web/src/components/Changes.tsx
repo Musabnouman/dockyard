@@ -28,13 +28,16 @@ const total = (week: Week, kind: Kind, team?: string) =>
       .map((one) => one.count),
   );
 
+/** How many changes there were, of one kind or all, in one team or all. */
+export const changesIn = (weeks: Week[], kind: Kind, team?: string) =>
+  sum(weeks.map((week) => total(week, kind, team)));
+
 export function Changes({ weeks, teams }: { weeks: Week[]; teams: Team[] }) {
   const [kind, setKind] = useState<Kind>(null);
   const [asTable, setAsTable] = useState(false);
   const [touched, setTouched] = useState(false); // from then on, the blocks fall into place
   const stacked = teams.toSorted(byPaint);
   const half = weeks.length / 2;
-  const during = (part: Week[], wanted: Kind) => sum(part.map((week) => total(week, wanted)));
 
   return (
     <section className="panel changes" aria-labelledby="changes">
@@ -49,13 +52,13 @@ export function Changes({ weeks, teams }: { weeks: Week[]; teams: Team[] }) {
             setTouched(true);
           }}
         >
-          <Icon name={asTable ? "chart-column-stacked" : "table-2"} size={15} />
+          <Icon name={asTable ? "chart-column-stacked" : "table-2"} />
         </button>
       </div>
       <ul className="legend" aria-label="Colours">
         {stacked.map((team) => (
           <li key={team.slug}>
-            <Crate color={team.color} width={15} />
+            <Crate color={team.color} width={16} />
             <span>{team.name}</span>
           </li>
         ))}
@@ -68,7 +71,7 @@ export function Changes({ weeks, teams }: { weeks: Week[]; teams: Team[] }) {
       {/* biome-ignore lint/a11y/useSemanticElements: these buttons choose what is shown, they are no form */}
       <div className="kpis" role="group" aria-label="In the last 4 weeks">
         {KINDS.map(([one, label]) => {
-          const now = during(weeks.slice(half), one);
+          const now = changesIn(weeks.slice(half), one);
           return (
             <button
               key={label}
@@ -83,7 +86,7 @@ export function Changes({ weeks, teams }: { weeks: Week[]; teams: Team[] }) {
               <b>
                 <Rolling number={now} />
               </b>
-              <Difference by={now - during(weeks.slice(0, half), one)} />
+              <Difference by={now - changesIn(weeks.slice(0, half), one)} />
             </button>
           );
         })}
@@ -102,10 +105,10 @@ function Difference({ by }: { by: number }) {
   );
 }
 
-const ROOM = 202; // pixels for the week with the most changes
-const BLOCK = 21; // the highest a block gets
-const GAP = 3;
-const THIN = 7; // lower blocks would only be lines, so the changes of a team become one block
+const ROOM = 192; // pixels for the week with the most changes
+const BLOCK = 20; // the highest a block gets
+const GAP = 4;
+const THIN = 8; // lower blocks would only be lines, so the changes of a team become one block
 
 type ChartProps = { weeks: Week[]; teams: Team[]; kind: Kind; falling: boolean };
 
@@ -179,7 +182,7 @@ function WeekTip({ week, parts }: { week: Week; parts: { team: Team; changes: nu
       {/* in the order in which they are stacked: the first one is at the bottom */}
       {parts.toReversed().map(({ team, changes }) => (
         <span key={team.slug} className="tip-line">
-          <Crate color={team.color} width={15} />
+          <Crate color={team.color} width={16} />
           {team.name}
           <b>{changes}</b>
         </span>
@@ -211,7 +214,7 @@ function Table({ weeks, teams, kind }: { weeks: Week[]; teams: Team[]; kind: Kin
               <tr key={team.slug}>
                 <th scope="row">
                   <span className="name">
-                    <Crate color={team.color} width={18} />
+                    <Crate color={team.color} width={16} />
                     {team.name}
                   </span>
                 </th>

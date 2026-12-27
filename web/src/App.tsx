@@ -62,7 +62,7 @@ function StatusCard({ status, onClose }: { status: Status; onClose: () => void }
       <Icon name={status.kind === "good" ? "circle-check" : "circle-alert"} width={2} />
       <p>{status.words}</p>
       <button type="button" className="mini" aria-label="Dismiss" onClick={onClose}>
-        <Icon name="x" size={16} />
+        <Icon name="x" />
       </button>
     </div>
   );

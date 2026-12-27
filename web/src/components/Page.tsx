@@ -11,12 +11,15 @@ type Props = {
   within?: string;
   /** Buttons at the top right. */
   actions?: ReactNode;
-  className?: string;
+  /** The yard, which fills the whole window behind the page and the sidebar. */
+  yard?: ReactNode;
+  /** The colour in which the yard lights this page. */
+  light?: string;
   children: ReactNode;
 };
 
-/** The window that a page appears in, with its title and the buttons that every page has. */
-export function Page({ title, within, actions, className = "", children }: Props) {
+/** What every page has: its title, the buttons at the top, the yard behind it, and its light. */
+export function Page({ title, within, actions, yard, light = "var(--moon)", children }: Props) {
   const loading = useNavigation().state !== "idle";
   const window = useRef<HTMLElement>(null);
   const signedIn = useShell() !== undefined;
@@ -25,42 +28,42 @@ export function Page({ title, within, actions, className = "", children }: Props
   useEffect(() => {
     document.title = `${title} | Dockyard`;
   }, [title]);
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty("--ambient", light);
+  }, [light]);
   return (
-    <main
-      id="content"
-      className={`window ${className}`}
-      tabIndex={-1}
-      aria-busy={loading}
-      ref={window}
-    >
-      <div className="bar">
-        <p className="crumb">
-          <Logo size={24} />
-          {within && (
-            <>
-              <span>{within}</span>
-              <Icon name="chevron-right" size={15} />
-            </>
-          )}
-          <b>{title}</b>
-        </p>
-        <div className="acts">
-          {actions}
-          <ThemeButton />
-          {signedIn && (
-            <button
-              type="button"
-              className="only menu-button"
-              aria-label="Menu"
-              onClick={() => open("menu")}
-            >
-              <Icon name="menu" />
-            </button>
-          )}
+    <>
+      <main id="content" className="window" tabIndex={-1} aria-busy={loading} ref={window}>
+        <div className="bar">
+          <p className="crumb">
+            <Logo size={24} />
+            {within && (
+              <>
+                <span>{within}</span>
+                <Icon name="chevron-right" />
+              </>
+            )}
+            <b>{title}</b>
+          </p>
+          <div className="acts">
+            {actions}
+            <ThemeButton />
+            {signedIn && (
+              <button
+                type="button"
+                className="only menu-button"
+                aria-label="Menu"
+                onClick={() => open("menu")}
+              >
+                <Icon name="menu" />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-      {children}
-    </main>
+        {children}
+      </main>
+      {yard}
+    </>
   );
 }
 
@@ -76,7 +79,7 @@ function ThemeButton() {
       onFocus={(event) => getReady(event.currentTarget)}
       onClick={(event) => switchTheme(event.currentTarget)}
     >
-      <Icon name={theme === "day" ? "moon" : "sun"} size={17} />
+      <Icon name={theme === "day" ? "moon" : "sun"} />
     </button>
   );
 }

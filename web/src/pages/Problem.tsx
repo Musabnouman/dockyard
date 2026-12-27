@@ -10,9 +10,8 @@ type NothingProps = { title: string; text: string; children: ReactNode };
 function Nothing({ title, text, children }: NothingProps) {
   const words = useRef<HTMLDivElement>(null);
   return (
-    <Page title={title}>
+    <Page title={title} yard={<Yard look="nothing" words={words} />}>
       <section className="hero hero-whole">
-        <Yard look="nothing" words={words} />
         <div className="say" ref={words}>
           <h1>{title}</h1>
           <p>{text}</p>

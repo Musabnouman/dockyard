@@ -87,8 +87,11 @@ export async function getLog(filter: Filter, before?: number) {
   return { lines: lines.slice(0, PAGE), more: lines.length > PAGE };
 }
 
-export const loadActivity = (args: LoaderFunctionArgs) =>
-  signedIn(args, getLog(readFilter(new URL(args.request.url).searchParams)));
+export async function loadActivity(args: LoaderFunctionArgs) {
+  const filter = readFilter(new URL(args.request.url).searchParams);
+  const [log, { weeks }] = await signedIn(args, Promise.all([getLog(filter), getOverview()]));
+  return { log, weeks };
+}
 
 /** Somebody who is already signed in has no use for the sign-in page. */
 export async function loadSignIn() {

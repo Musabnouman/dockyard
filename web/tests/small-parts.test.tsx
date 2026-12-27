@@ -122,54 +122,63 @@ describe("containers", () => {
 });
 
 describe.each(["night", "day"])("the colours at %s", (theme) => {
-  /** What the browser really makes of a variable, laid over a background if it is see-through. */
-  function look(name: string): number[] {
+  // Glass takes on the colour of whatever stands behind it: e2e/for-everybody.spec.ts measures that
+  // on the finished pages. Here is what is true everywhere, on the solid ground that people get
+  // who asked their system for less transparency.
+  type Color = [red: number, green: number, blue: number, alpha: number];
+
+  /** What the browser really makes of a variable. */
+  function look(name: string): Color {
     const box = document.createElement("div");
     box.className = theme;
     box.style.background = `var(${name})`;
     document.body.append(box);
-    const found =
+    const [r, g, b, alpha = 1] =
       getComputedStyle(box)
         .backgroundColor.match(/[\d.]+/g)
         ?.map(Number) ?? [];
     box.remove();
-    return found;
+    if (r === undefined || g === undefined || b === undefined || alpha === 0) {
+      throw new Error(`${name} is not a colour`);
+    }
+    return [r, g, b, alpha];
   }
-  const light = (name: string) => {
-    const [r = 0, g = 0, b = 0, alpha = 1] = look(name);
-    expect(alpha, `${name} is there and not see-through`).toBe(1);
-    const linear = [r, g, b].map((part) => {
+  const over = (top: Color, below: Color): Color => {
+    const mix = (i: 0 | 1 | 2) => top[i] * top[3] + below[i] * (1 - top[3]);
+    return [mix(0), mix(1), mix(2), 1];
+  };
+  const light = ([r, g, b]: Color) => {
+    const linear = (part: number) => {
       const c = part / 255;
       return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    }) as [number, number, number];
-    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    };
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
   };
-  const contrast = (a: string, b: string) => {
-    const [high, low] = [light(a), light(b)].toSorted((x, y) => y - x) as [number, number];
-    return Math.round(((high + 0.05) / (low + 0.05)) * 100) / 100;
+  const contrast = (name: string, ground: Color) => {
+    const [a, b] = [light(over(look(name), ground)), light(ground)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   };
-  const surfaces = ["--ground", "--window", "--panel-a", "--panel-b", "--well"];
+  const solid = () => look("--solid");
+  // A field, the chosen line of a list, and the round behind a face lie on top of it.
+  const grounds = () => [
+    solid(),
+    ...["--well", "--raised", "--face"].map((name) => over(look(name), solid())),
+  ];
 
-  test.each(["--ink", "--ink-2", "--ink-3", "--good", "--warn", "--bad"])(
-    "%s can be read everywhere",
-    (ink) => {
-      const weakest = Math.min(...surfaces.map((surface) => contrast(ink, surface)));
-      expect(weakest).toBeGreaterThanOrEqual(4.5);
-    },
-  );
+  test.each(["--ink", "--ink-2", "--good", "--warn", "--bad"])("%s can be read", (ink) => {
+    const weakest = Math.min(...grounds().map((ground) => contrast(ink, ground)));
+    expect(weakest).toBeGreaterThanOrEqual(4.5);
+  });
 
   test("an empty field can be found", () => {
-    for (const surface of ["--window", "--panel-a", "--panel-b", "--well"]) {
-      expect(contrast("--line-3", surface), surface).toBeGreaterThanOrEqual(3);
-    }
+    expect(contrast("--line-3", solid())).toBeGreaterThanOrEqual(3);
   });
 
   test("buttons can be read, and every team's colour can be seen", () => {
-    expect(contrast("--on-ink", "--ink")).toBeGreaterThanOrEqual(4.5);
-    expect(contrast("--on-bad", "--bad")).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("--on-ink", look("--ink"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("--on-bad", look("--bad"))).toBeGreaterThanOrEqual(4.5);
     for (const [color] of PAINTS.entries()) {
-      const weakest = Math.min(...surfaces.map((one) => contrast(`--paint-${color}`, one)));
-      expect(weakest, `paint ${color}`).toBeGreaterThanOrEqual(2);
+      expect(contrast(`--paint-${color}`, solid()), `paint ${color}`).toBeGreaterThanOrEqual(2);
     }
   });
 });

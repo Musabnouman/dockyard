@@ -1,72 +1,71 @@
 import { type ReactNode, type Ref, useMemo, useRef } from "react";
 import { Link, useLoaderData, useNavigate } from "react-router";
 import type { Change, Overview, TeamSummary } from "../api";
+import { Big } from "../components/Big";
 import { Changes } from "../components/Changes";
 import { Feed } from "../components/Feed";
 import { Glide, GlideRow } from "../components/Glide";
 import { Icon } from "../components/Icon";
 import { Crate, Face } from "../components/Mark";
 import { Page } from "../components/Page";
-import { Rolling } from "../components/Rolling";
 import { Tip } from "../components/Tip";
 import type { loadOverview } from "../loaders";
 import { useHealth, useOpen, useShell } from "../shell";
 import { count, list, Sentence, When } from "../words";
-import { cargoOf } from "../yard/views";
+import { cargoOf, needyOf } from "../yard/views";
 import { Yard } from "../yard/Yard";
 
 export function OverviewPage() {
   const { overview, latest } = useLoaderData<typeof loadOverview>();
   const { teams, waiting, weeks } = overview;
+  const needs = useNeeds(teams);
   const admin = useShell()?.me.is_platform_admin;
   const open = useOpen();
   const navigate = useNavigate();
   const words = useRef<HTMLDivElement>(null);
-  const facts = useRef<HTMLDListElement>(null);
+  const board = useRef<HTMLDivElement>(null);
   const cargo = useMemo(() => cargoOf(teams), [teams]);
+  const needy = useMemo(() => needyOf(teams), [teams]);
   const newTeam = admin && (
-    <button
-      type="button"
-      className="button button-quiet button-small"
-      onClick={() => open("new-team")}
-    >
-      <Icon name="plus" size={16} width={2} />
+    <button type="button" className="button button-quiet" onClick={() => open("new-team")}>
+      <Icon name="plus" width={2} />
       <span>New team</span>
     </button>
   );
 
   if (teams.length === 0) {
     return (
-      <Page title="Overview" actions={newTeam}>
+      <Page title="Overview" actions={newTeam} yard={<Yard look="nothing" words={words} />}>
         <section className="hero hero-whole">
-          <Yard look="nothing" words={words} />
-          <Headline teams={teams} latest={latest} ref={words} />
+          <Headline teams={teams} latest={latest} needs={needs} ref={words} />
         </section>
       </Page>
     );
   }
   return (
-    <Page title="Overview" actions={newTeam}>
-      <section className="hero">
+    <Page
+      title="Overview"
+      actions={newTeam}
+      light={needs === 0 ? undefined : "var(--warn)"}
+      yard={
         <Yard
           look="all"
           cargo={cargo}
+          needy={needy}
           words={words}
-          below={facts}
+          below={board}
           about={(slug) => peopleOf(teams.find((team) => team.slug === slug))}
           onPick={(slug) => navigate(`/teams/${slug}`)}
         />
-        <Headline teams={teams} latest={latest} ref={words} />
-        <dl className="facts" ref={facts}>
-          <Fact number={teams.length} name={teams.length === 1 ? "team" : "teams"} />
-          <Fact number={overview.people} name={overview.people === 1 ? "person" : "people"} />
-          <Fact number={waiting.length} name="not signed in yet" />
-        </dl>
+      }
+    >
+      <section className="hero">
+        <Headline teams={teams} latest={latest} needs={needs} ref={words} />
       </section>
-      <div className="board">
+      <div className="board" ref={board}>
         <div className="col">
           <Changes weeks={weeks} teams={teams} />
-          <Teams teams={teams} />
+          <Teams teams={teams} people={overview.people} />
         </div>
         <div className="col col-side">
           <section className="panel latest" aria-labelledby="latest">
@@ -88,24 +87,33 @@ export function OverviewPage() {
 
 const peopleOf = (team?: TeamSummary) => team && count(team.people, "person", "people");
 
-function Fact({ number, name }: { number: number; name: string }) {
-  return (
-    <div>
-      <dt>{name}</dt>
-      <dd>
-        <Rolling number={number} />
-      </dd>
-    </div>
-  );
+/** How many things need somebody: teams without a maintainer, and a sign-in service that is silent. */
+function useNeeds(teams: TeamSummary[]): number | null {
+  const health = useHealth();
+  if (health === "silent") return null; // nobody can tell
+  return needyOf(teams).length + (health?.sign_in_ms === null ? 1 : 0);
 }
 
-type HeadlineProps = { teams: TeamSummary[]; latest: Change[]; ref: Ref<HTMLDivElement> };
+type HeadlineProps = {
+  teams: TeamSummary[];
+  latest: Change[];
+  needs: number | null;
+  ref: Ref<HTMLDivElement>;
+};
 
-/** The one thing to know today. */
-function Headline({ teams, latest, ref }: HeadlineProps) {
+/** How many things need somebody, and the most urgent of them. */
+function Headline({ teams, latest, needs, ref }: HeadlineProps) {
   const [title, text, action] = useHeadline(teams, latest);
+  const admin = useShell()?.me.is_platform_admin;
   return (
     <div className="say" ref={ref}>
+      {teams.length > 0 && (
+        <Big number={needs}>
+          {needs === 1 ? "thing needs" : "things need"}
+          {"\n"}
+          {admin || needs === 0 ? "you" : "an admin"}
+        </Big>
+      )}
       <h1>{title}</h1>
       <p>{text}</p>
       {action && <div className="row">{action}</div>}
@@ -138,7 +146,7 @@ function useHeadline(teams: TeamSummary[], latest: Change[]): [string, ReactNode
       "Create the first team",
       "People get into Dockyard by being added to a team. Its container then stands here.",
       <button key="new" type="button" className="button" onClick={() => open("new-team")}>
-        <Icon name="plus" size={17} width={2} />
+        <Icon name="plus" width={2} />
         New team
       </button>,
     ];
@@ -193,11 +201,13 @@ function useHeadline(teams: TeamSummary[], latest: Change[]): [string, ReactNode
 
 const ROLES = ["maintainer", "developer", "viewer"] as const;
 
-function Teams({ teams }: { teams: TeamSummary[] }) {
+function Teams({ teams, people }: { teams: TeamSummary[]; people: number }) {
   return (
     <section className="panel teams" aria-labelledby="teams">
       <div className="head">
-        <h2 id="teams">Teams</h2>
+        <h2 id="teams">
+          {count(teams.length, "team")}, {count(people, "person", "people")}
+        </h2>
         <ul className="legend" aria-label="Shades">
           {ROLES.map((role) => (
             <li key={role}>
@@ -220,7 +230,7 @@ function Teams({ teams }: { teams: TeamSummary[] }) {
               <GlideRow value={team.slug}>
                 <Link className="tr" to={`/teams/${team.slug}`}>
                   <span className="name">
-                    <Crate color={team.color} width={26} />
+                    <Crate color={team.color} />
                     <span>{team.name}</span>
                   </span>
                   <Faces team={team} />
@@ -264,7 +274,7 @@ function RoleBar({ team }: { team: TeamSummary }) {
   if (!team.has_maintainer) {
     return (
       <span className="note">
-        <Icon name="triangle-alert" size={16} width={2} className="warn" />
+        <Icon name="triangle-alert" width={2} className="warn" />
         No maintainer
       </span>
     );

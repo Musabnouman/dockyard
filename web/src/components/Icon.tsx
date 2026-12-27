@@ -151,7 +151,7 @@ export type IconName = keyof typeof DRAWINGS;
 type Props = { name: IconName; size?: number; width?: number; className?: string };
 
 /** Always decoration: the words next to it, or the label of its button, say the same. */
-export function Icon({ name, size = 18, width = 1.75, className }: Props) {
+export function Icon({ name, size = 16, width = 1.75, className }: Props) {
   return (
     <svg
       className={className}

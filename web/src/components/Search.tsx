@@ -55,7 +55,7 @@ function Finder({ input, onDone }: FinderProps) {
   return (
     <>
       <label className="finder-field">
-        <Icon name="search" size={20} />
+        <Icon name="search" />
         <input
           ref={input}
           role="combobox"

@@ -2,6 +2,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { hardToRead } from "./contrast";
 import { newTeam, settled, test } from "./people";
 
 async function expectAccessible(page: Page) {
@@ -72,6 +73,74 @@ for (const theme of ["night", "day"] as const) {
     await expect(carol.getByRole("dialog", { name: "Menu" })).toBeVisible();
     await expectAccessible(carol);
   });
+}
+
+const SIZES = [
+  { width: 1536, height: 730 },
+  { width: 1152, height: 700 }, // the narrowest one with the yard next to the words
+  { width: 390, height: 800 },
+];
+
+/** Scrolls down step by step. Says whether this is the end of the page. */
+const scrollTo = (page: Page, y: number) =>
+  page.evaluate((y) => {
+    const main = document.querySelector("main") as HTMLElement;
+    const page = document.scrollingElement as HTMLElement;
+    const scroller = main.scrollHeight > main.clientHeight + 1 ? main : page;
+    scroller.scrollTop = y;
+    return scroller.scrollTop + scroller.clientHeight + 1 >= scroller.scrollHeight;
+  }, y);
+
+for (const theme of ["night", "day"] as const) {
+  for (const flat of [false, true]) {
+    const where = flat ? "in front of the still picture" : "wherever the yard stands behind it";
+    test(`every word can be read at ${theme}, ${where}`, async ({ visit }) => {
+      test.slow(); // up to sixty pictures
+      const wishes = { theme, flat, calm: true };
+      const [stranger, carol] = [await visit(undefined, wishes), await visit("carol", wishes)];
+      // Without a maintainer: the lamp on its container is the brightest thing in the yard.
+      const lonely = await newTeam(carol, "Lonely", { max: "viewer" });
+      const { members } = await (await carol.request.get(`/api${lonely}`)).json();
+      const [lea] = members.filter(({ role }: { role: string }) => role === "maintainer");
+      const gone = await carol.request.delete(`/api${lonely}/members/${lea.user_id}`);
+      expect(gone.ok()).toBe(true);
+
+      let seen = 0;
+      const weak: string[] = [];
+      const look = async (page: Page, where: string) => {
+        const found = await hardToRead(page);
+        seen += found.seen;
+        weak.push(...found.weak.map((words) => `${where}: ${words}`));
+      };
+      const readAll = async (page: Page, address: string, width: number) => {
+        await page.goto(address);
+        await expect(page.locator("main h1")).toBeVisible();
+        const yard = page.locator(".yard-host[data-live], .yard-still").first();
+        await expect(yard).toBeVisible({ timeout: 20_000 });
+        await settled(page);
+        // While one scrolls, every part of the page passes in front of every part of the yard.
+        for (let y = 0, end = false; !end; y += 240) {
+          end = await scrollTo(page, y);
+          await look(page, `${address}, ${width} pixels wide, scrolled by ${y}`);
+          if (flat) return; // the panels blur the picture, and there is nothing bright in it
+        }
+      };
+      for (const size of SIZES) {
+        await stranger.setViewportSize(size);
+        await readAll(stranger, "/sign-in?problem=expired", size.width);
+        await carol.setViewportSize(size);
+        for (const address of ["/", lonely, "/teams/checkout", "/activity"]) {
+          await readAll(carol, address, size.width);
+        }
+        await carol.keyboard.press("Control+k");
+        await expect(carol.getByRole("combobox", { name: "Go to a team" })).toBeFocused();
+        await settled(carol);
+        await look(carol, `the search, ${size.width} pixels wide`);
+      }
+      expect(weak).toEqual([]);
+      expect(seen).toBeGreaterThan(flat ? 200 : 500); // otherwise this no longer finds the words
+    });
+  }
 }
 
 test("a person can work with the keyboard alone", async ({ visit }) => {
@@ -225,8 +294,10 @@ test("in high contrast, windows are solid and buttons have a shape", async ({ vi
   const look = (part: Locator, what: string) =>
     part.evaluate((element, what) => getComputedStyle(element).getPropertyValue(what), what);
   const solid = async (part: Locator) =>
-    expect(await look(part, "background-color")).not.toMatch(/, 0\)$|transparent/);
+    expect(await look(part, "background-color")).toMatch(/^rgb\(/); // rgba: see-through
 
+  await expect(carol.locator(".yard")).toBeHidden(); // words need a plain ground
+  await solid(carol.getByRole("complementary"));
   await solid(carol.getByRole("region", { name: "Changes to the teams" }));
   await carol.getByRole("button", { name: /^Carol/ }).click();
   await solid(carol.getByRole("menu"));

@@ -22,24 +22,21 @@ export async function openStage() {
   const yard = createYard(canvas, { still });
   await new Promise((done) => setTimeout(done)); // whatever the page has to do comes first
   const light = shine(rays, still);
+  const lost = new Promise<void>((done) => {
+    for (const one of [canvas, rays]) {
+      one.addEventListener("webglcontextlost", () => done(), { once: true });
+    }
+  });
   let isNight = true;
   let live = false; // something has been drawn
   let host: HTMLElement | null = null;
 
-  const onPointer = ({ target, clientX, clientY, pointerType }: PointerEvent) => {
-    if (pointerType !== "mouse" || !(target instanceof Element && target.closest("main"))) return;
-    const box = canvas.getBoundingClientRect();
-    const [x, y] = [(clientX - box.left) / box.width, (clientY - box.top) / box.height];
-    if (y >= 1) return;
-    yard.lookAround(2 * x - 1, Math.max(-1, 2 * y - 1));
-    light.wake();
-  };
-
   return {
+    /** The graphics chip has taken the pictures back. It may do so at any time, after sleep too. */
+    lost,
     /** Move into this part of a page and show it this view. */
     async enter(next: HTMLElement, view: View, night: boolean) {
       if (host !== next) {
-        if (!host) addEventListener("pointermove", onPointer, { passive: true });
         host = next;
         next.append(rays, canvas);
       }
@@ -62,7 +59,13 @@ export async function openStage() {
       host = null;
       canvas.remove();
       rays.remove();
-      removeEventListener("pointermove", onPointer);
+    },
+    /** The eye follows the pointer a little. */
+    lookAround(x: number, y: number) {
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      const inside = (share: number) => Math.max(-1, Math.min(1, 2 * share - 1));
+      yard.lookAround(inside((x - left) / width), inside((y - top) / height));
+      light.wake();
     },
     setNight(night: boolean, seconds: number) {
       if (night === isNight) return;

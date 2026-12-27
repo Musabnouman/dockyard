@@ -82,7 +82,7 @@ function NewTeamForm({ first, onClose }: FormProps) {
                 onChange={() => setColor(i)}
                 aria-label={one.name}
               />
-              <Crate color={i} width={34} />
+              <Crate color={i} width={32} />
             </label>
           ))}
         </fieldset>

@@ -2,9 +2,13 @@
 
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 
-type Pen = CanvasRenderingContext2D;
+export type Pen = CanvasRenderingContext2D;
 
-function drawn(width: number, height: number, draw: (pen: Pen, random: () => number) => void) {
+export function drawn(
+  width: number,
+  height: number,
+  draw: (pen: Pen, random: () => number) => void,
+) {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [width, height];
   draw(canvas.getContext("2d") as Pen, dice(7));
@@ -63,8 +67,8 @@ export function wear(): CanvasTexture {
   return texture;
 }
 
-/** Asphalt after rain. Dark patches are wet, and shine. */
-export function asphalt(): CanvasTexture {
+/** So many metres of asphalt after rain. Dark patches are wet, and shine. */
+export function asphalt(wide: number, deep: number): CanvasTexture {
   const texture = drawn(512, 512, (pen, random) => {
     pen.fillStyle = "#d2d2d2";
     pen.fillRect(0, 0, 512, 512);
@@ -89,21 +93,22 @@ export function asphalt(): CanvasTexture {
     pen.putImageData(pixels, 0, 0);
   });
   texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.repeat.set(9, 7);
+  texture.repeat.set(wide / 14, deep / 14);
   texture.anisotropy = 8;
   return texture;
 }
 
-/** White in the middle, black at the edge: the ground has no visible border. */
-export function fadingOut(): CanvasTexture {
-  return drawn(256, 256, (pen) => {
-    const fade = pen.createRadialGradient(128, 128, 0, 128, 128, 128);
-    fade.addColorStop(0, "#fff");
-    fade.addColorStop(0.3, "#d0d0d0");
-    fade.addColorStop(0.62, "#2e2e2e");
-    fade.addColorStop(1, "#000");
-    pen.fillStyle = fade;
-    pen.fillRect(0, 0, 256, 256);
+/** What an eye sees around a lamp in humid air. */
+export function halo(): CanvasTexture {
+  return drawn(128, 128, (pen) => {
+    const light = pen.createRadialGradient(64, 64, 0, 64, 64, 64);
+    light.addColorStop(0, "rgba(255, 255, 255, 1)");
+    light.addColorStop(0.07, "rgba(255, 255, 255, 0.8)");
+    light.addColorStop(0.2, "rgba(255, 255, 255, 0.34)");
+    light.addColorStop(0.46, "rgba(255, 255, 255, 0.1)");
+    light.addColorStop(1, "rgba(255, 255, 255, 0)");
+    pen.fillStyle = light;
+    pen.fillRect(0, 0, 128, 128);
   });
 }
 

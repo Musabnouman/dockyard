@@ -4,7 +4,7 @@ A self-hosted internal developer platform on Kubernetes. Every release is checke
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-night.webp">
-  <img src="docs/images/overview-day.webp" alt="The overview: a yard with one container per team, the headline Payments has no maintainer, a chart of the changes in the last eight weeks and the latest activity">
+  <img src="docs/images/overview-day.webp" alt="The overview: a very large 1 and the words thing needs you, below them the headline Payments has no maintainer. Behind them stands a yard with one container per team, and on the container of Payments shines an amber lamp">
 </picture>
 
 > **Status:** early development. What works today: one command starts Dockyard in a Kubernetes cluster on your computer. People sign in with their company account, see which team needs somebody, manage people and roles, and read who changed what. The cluster does what git says, and every hour it makes a backup and tests it. The sections below describe the full design; the roadmap table shows what actually works.
@@ -156,12 +156,13 @@ After changing an endpoint, run `python -m dockyard_api.contract` and then `npm 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/team-night.webp">
-  <img src="docs/images/team-day.webp" alt="A team's page: its name next to its container, the people in it with their roles, a form to add someone, and what happened here">
+  <img src="docs/images/team-day.webp" alt="A team's page: a very large 5 and the word people, below them the name Mobile. Next to it stands the team's container, lit by a floodlight, and in front of it a form to add someone and a list of what happened here">
 </picture>
 
-`web/` holds the pages: React and TypeScript. Every team is a container in a yard drawn with three.js. A crane sets down the container of a new team, and a click on one opens its team. [`web/DESIGN.md`](web/DESIGN.md) explains the look, the words and what may move.
+`web/` holds the pages: React and TypeScript. Every page begins with the one number that matters there. Every team is a container in a yard drawn with three.js, which fills the window behind everything else. A crane sets down the container of a new team, and a click on one opens its team. [`web/DESIGN.md`](web/DESIGN.md) has the rules for the look, the words and what may move, and tests hold the pages to them.
 
-- **The yard is never the only way.** Everything in it is also on the page as text and links. Without a graphics chip there is a still picture, with reduced motion nothing moves, and Windows' contrast themes work.
+- **Every word can be read.** The panels are glass, so what lies behind a word changes while one scrolls. A test takes pictures of the finished pages and measures the contrast of every word in them: at night and by day, on a desktop and on a phone, with a graphics chip and without.
+- **The yard is never the only way.** Everything in it is also on the page as text and links. Without a graphics chip there is a still picture, with reduced motion nothing moves, with reduced transparency the glass is solid, and Windows' contrast themes work.
 - **The API serves the pages itself, from the same address.** There is no second server, and no other website may talk to the API.
 - **The browser may only run Dockyard's own files.** A strict content security policy forbids scripts, styles and fonts from anywhere else, and pages cannot be embedded in other sites.
 - **The pages only hide what you may not do. The API decides it**, on every request.

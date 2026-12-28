@@ -35,6 +35,7 @@ for (const theme of ["night", "day"] as const) {
     await expect(carol.getByRole("heading", { name: "Services" })).toBeVisible();
     await expectAccessible(carol);
     await carol.getByRole("button", { name: "Show as a table" }).click();
+    await expect(carol.getByRole("columnheader").first()).toBeVisible();
     await expectAccessible(carol);
     await carol.keyboard.press("Control+k");
     await expect(carol.getByRole("combobox", { name: "Go to a team" })).toBeFocused();
@@ -52,6 +53,7 @@ for (const theme of ["night", "day"] as const) {
     await carol.goto(await newTeam(carol, "Ada", { max: "viewer" }));
     await expectAccessible(carol);
     await carol.getByRole("combobox", { name: "Role of max" }).click();
+    await expect(carol.getByRole("listbox")).toBeVisible();
     await expectAccessible(carol);
     await carol.getByRole("option", { name: "Developer" }).click();
     await expect(carol.getByRole("status")).toContainText("max is now developer in Ada.");
@@ -96,7 +98,7 @@ for (const theme of ["night", "day"] as const) {
     const where = flat ? "in front of the still picture" : "wherever the yard stands behind it";
     test(`every word can be read at ${theme}, ${where}`, async ({ visit }) => {
       test.slow(); // up to sixty pictures
-      const wishes = { theme, flat, calm: true };
+      const wishes = { theme, flat, live: !flat, calm: true };
       const [stranger, carol] = [await visit(undefined, wishes), await visit("carol", wishes)];
       // Without a maintainer: the lamp on its container is the brightest thing in the yard.
       const lonely = await newTeam(carol, "Lonely", { max: "viewer" });
@@ -118,8 +120,10 @@ for (const theme of ["night", "day"] as const) {
         const yard = page.locator(".yard-host[data-live], .yard-still").first();
         await expect(yard).toBeVisible({ timeout: 20_000 });
         await settled(page);
-        // While one scrolls, every part of the page passes in front of every part of the yard.
-        for (let y = 0, end = false; !end; y += 240) {
+        // While one scrolls, every part of the page passes in front of every part of the yard. On a
+        // team's page the lamp is near and bright: there every line has to be caught in front of it.
+        const step = address === lonely ? 80 : 240;
+        for (let y = 0, end = false; !end; y += step) {
           end = await scrollTo(page, y);
           await look(page, `${address}, ${width} pixels wide, scrolled by ${y}`);
           if (flat) return; // the panels blur the picture, and there is nothing bright in it
@@ -248,7 +252,10 @@ test("whatever moves by itself comes to rest", async ({ visit }) => {
   // An overview stays open all day. A picture that is drawn again and again keeps the graphics
   // chip awake, and nobody can read next to something that never stops moving.
   type Pictures = { asked: number; last: number; looked: number };
-  for (const page of [await visit(), await visit("carol")]) {
+  for (const page of [
+    await visit(undefined, { live: true }),
+    await visit("carol", { live: true }),
+  ]) {
     await page.addInitScript(() => {
       const pictures = { asked: 0, last: 0, looked: 0 };
       Object.assign(window, { pictures });
@@ -284,7 +291,7 @@ test("whatever moves by itself comes to rest", async ({ visit }) => {
     await expect.poll(rests, { timeout: 20_000 }).toBe(true);
     const { moved } = await pictures();
     expect(moved).toBeGreaterThan(1_000);
-    expect(moved).toBeLessThan(6_000); // five seconds, and one for a busy computer
+    expect(moved).toBeLessThan(8_000); // five seconds, and a few slow pictures without a chip
   }
 });
 

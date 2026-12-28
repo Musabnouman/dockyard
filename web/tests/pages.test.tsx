@@ -620,17 +620,25 @@ describe("the yard behind the pages", () => {
     };
   }
 
-  // Page and camera have to agree about when a window is narrow.
+  // Page and camera have to agree about when a window is narrow. Some readers need more space between
+  // letters, words and lines (WCAG 1.4.12), and every text gets longer.
+  const roomy = document.createElement("style");
+  roomy.textContent =
+    "* { letter-spacing: 0.12em !important; word-spacing: 0.16em !important; line-height: 1.5 !important }";
   test.each([
-    [320, 640],
-    [390, 800],
-    [900, 700],
-    [1151, 700],
-    [1152, 700],
-    [1536, 730],
-    [2560, 1300],
-  ])("at %i by %i pixels no container stands behind the words", async (width, height) => {
+    [320, 640, "normal"],
+    [320, 640, "roomy"],
+    [390, 800, "normal"],
+    [900, 700, "normal"],
+    [900, 700, "roomy"],
+    [1151, 700, "normal"],
+    [1152, 700, "normal"],
+    [1152, 700, "roomy"],
+    [1536, 730, "normal"],
+    [2560, 1300, "normal"],
+  ])("at %i by %i pixels no container stands behind %s words", async (width, height, words) => {
     await browser.viewport(width, height);
+    if (words === "roomy") document.head.append(roomy);
     try {
       for (const address of ["/", "/activity", "/teams/payments", "/sign-in"]) {
         vi.clearAllMocks();
@@ -655,6 +663,7 @@ describe("the yard behind the pages", () => {
         await page.unmount();
       }
     } finally {
+      roomy.remove();
       await browser.viewport(1280, 800);
     }
   });

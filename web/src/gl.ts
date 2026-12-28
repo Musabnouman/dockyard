@@ -1,5 +1,19 @@
 /** Small programs for the graphics chip. The goo and the light in the yard draw with them. */
 
+const NO_CHIP = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
+/**
+ * What draws in this canvas with the graphics chip, or null if there is none. Then the processor can
+ * paint the pictures as well, but it needs half a second for each and has no time for the page.
+ * A browser should say so if it is asked for no "major performance caveat". On Linux it may not know.
+ */
+export function chip(canvas: HTMLCanvasElement, wishes: WebGLContextAttributes) {
+  const gl = canvas.getContext("webgl2", { ...wishes, failIfMajorPerformanceCaveat: true });
+  const its = gl?.getExtension("WEBGL_debug_renderer_info");
+  const name = gl?.getParameter(its ? its.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  return NO_CHIP.test(name) ? null : gl;
+}
+
 /** Covers the whole picture. */
 export const WHOLE = `#version 300 es
 void main() {

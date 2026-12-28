@@ -13,6 +13,8 @@ type Wishes = {
   calm?: boolean;
   /** A computer that cannot draw in 3D. */
   flat?: boolean;
+  /** Draw in 3D even if only the processor can do it, as on GitHub's computers. */
+  live?: boolean;
 };
 type Visit = (name?: string, wishes?: Wishes) => Promise<Page>;
 
@@ -24,6 +26,15 @@ function without3D() {
   } as typeof canvas.getContext;
 }
 
+function pretendAChip() {
+  const gl = WebGL2RenderingContext.prototype;
+  const ask = gl.getParameter;
+  const UNMASKED_RENDERER_WEBGL = 0x9246;
+  gl.getParameter = function (what) {
+    return what === UNMASKED_RENDERER_WEBGL ? "a graphics chip" : ask.call(this, what);
+  };
+}
+
 export const test = base.extend<{ visit: Visit }>({
   /**
    * Opens a separate browser for somebody and signs them in; without a name, for a stranger.
@@ -32,7 +43,7 @@ export const test = base.extend<{ visit: Visit }>({
   visit: async ({ browser, baseURL }, use) => {
     const problems: string[] = [];
     const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = [];
-    await use(async (name, { theme = "night", calm = false, flat = false } = {}) => {
+    await use(async (name, { theme = "night", calm, flat, live } = {}) => {
       const chosen = [{ name: "dockyard:theme", value: theme }];
       const context = await browser.newContext({
         reducedMotion: calm ? "reduce" : null,
@@ -40,6 +51,7 @@ export const test = base.extend<{ visit: Visit }>({
       });
       contexts.push(context);
       if (flat) await context.addInitScript(without3D);
+      if (live) await context.addInitScript(pretendAChip);
       context.on("weberror", (crash) => problems.push(crash.error().message));
       context.on("console", (message) => {
         if (message.text().includes("Content Security Policy")) problems.push(message.text());

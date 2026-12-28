@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import type { Change, Me } from "../src/api";
+import { chip } from "../src/gl";
 import { PAINTS, rarestPaint } from "../src/paints";
 import { suggestAddress, TEAM_ADDRESS } from "../src/rules";
 import { count, dayHeading, list, Sentence, when } from "../src/words";
@@ -181,4 +182,16 @@ describe.each(["night", "day"])("the colours at %s", (theme) => {
       expect(contrast(`--paint-${color}`, solid()), `paint ${color}`).toBeGreaterThanOrEqual(2);
     }
   });
+});
+
+test.each([
+  ["ANGLE (Intel, Intel(R) HD Graphics 530 (0x00001912) Direct3D11 vs_5_0 ps_5_0, D3D11)", true],
+  ["Apple GPU", true],
+  ["ANGLE (Mesa, llvmpipe (LLVM 20.1.2, 256 bits), OpenGL ES 3.2)", false],
+  ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)))", false],
+  ["ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11)", false],
+])("%s is a graphics chip: %s", (name, really) => {
+  const gl = { getExtension: () => null, getParameter: () => name };
+  const canvas = { getContext: () => gl } as unknown as HTMLCanvasElement;
+  expect(chip(canvas, {})).toBe(really ? gl : null);
 });

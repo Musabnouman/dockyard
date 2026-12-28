@@ -42,7 +42,7 @@
   --shade: 7 12 16;
   --glass: rgb(34 43 51 / 0.54);
   --glass-2: rgb(30 38 45 / 0.8);
-  --glass-look: blur(24px) saturate(1.9) brightness(0.68);
+  --glass-look: blur(24px) saturate(1.9) brightness(0.56);
   --solid: #171b1e;
   --well: rgb(5 7 9 / 0.4);
   --raised: rgb(255 255 255 / 0.09);
@@ -1974,6 +1974,14 @@ noscript {
     justify-content: flex-end;
     padding-bottom: 1.5rem;
   }
+
+  /* The room for the containers. However many lines the words take, this much is left. */
+  .hero:not(.hero-team)::after,
+  .hero-team::before {
+    content: "";
+    flex: none;
+    height: 12rem;
+  }
 }
 
 @container window (width < 640px) {
@@ -2148,9 +2156,10 @@ noscript {
     display: none;
   }
 
+  /* It ends where the containers have ended for sure. */
   .app > .yard {
-    height: max(100lvh, 54rem);
-    mask: linear-gradient(#000 80%, transparent);
+    height: max(100lvh, 54rem, var(--words-bottom, 0px) + 21rem);
+    mask: linear-gradient(#000 calc(100% - 9rem), transparent);
   }
 
   /* The words stand above the yard here, not beside it. */

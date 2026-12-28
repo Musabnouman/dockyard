@@ -3,7 +3,7 @@
  * dust drifts through them.
  */
 
-import { pass, WHOLE } from "../gl";
+import { chip, pass, WHOLE } from "../gl";
 
 const LIGHT = `#version 300 es
 precision highp float;
@@ -66,11 +66,7 @@ const [AWAKE, SETTLING] = [4_800, 2_000]; // milliseconds, the second one at the
  * `still`, it never moves.
  */
 export function shine(canvas: HTMLCanvasElement, still: boolean) {
-  const gl = canvas.getContext("webgl2", {
-    antialias: false,
-    depth: false,
-    failIfMajorPerformanceCaveat: true,
-  });
+  const gl = chip(canvas, { antialias: false, depth: false });
   if (!gl) return { wake() {}, stop() {} };
   const putLight = pass(gl, WHOLE, LIGHT);
 

@@ -106,7 +106,7 @@ Glass takes on the colour of whatever stands behind it. That makes it beautiful,
 words disappear: a colour that is fine on a dark wall fails in front of a yellow container.
 
 - **It is tinted, not only blurred.** `--glass-look` blurs by 24px. At night it also makes what
-  shines through darker (68%) and richer (190%), by day a little lighter (110%).
+  shines through darker (56%) and richer (190%), by day a little lighter (110%).
 - **The yard goes quiet behind the words**, exactly as far as they reach. The page measures them and
   sets `--words`, `--words-top` and `--words-bottom`. The camera uses the same measure, so no
   container that belongs to a team stands behind a sentence. The still picture has no camera: it

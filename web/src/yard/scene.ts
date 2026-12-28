@@ -26,6 +26,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
+import { chip } from "../gl";
 import { buildBeacons } from "./beacon";
 import {
   bareSteel,
@@ -97,10 +98,9 @@ export function createYard(
   canvas: HTMLCanvasElement,
   { night = true, still = false }: { night?: boolean; still?: boolean } = {},
 ) {
-  const renderer = new WebGLRenderer({
-    ...{ canvas, antialias: true, alpha: true },
-    failIfMajorPerformanceCaveat: true, // without a graphics chip, it would keep the processor busy
-  });
+  const context = chip(canvas, { antialias: true });
+  if (!context) throw new Error("This computer has no graphics chip.");
+  const renderer = new WebGLRenderer({ canvas, context });
   renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking holds up the page
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -462,19 +462,23 @@ export function createYard(
   // or two, in which the page would otherwise stand still.
   let compiled: Promise<unknown> | null = null;
   let waiting = 0;
+  let turned = 0; // the moment of the last picture in which the head has turned
   let tellDrawn = () => {};
   async function draw() {
     compiled ??= renderer.compileAsync(scene, camera);
     await compiled;
-    waiting ||= requestAnimationFrame(() => {
+    waiting ||= requestAnimationFrame((now) => {
       waiting = 0;
-      // The head turns after the pointer, softly.
-      for (const way of ["side", "up"] as const) look[way] += (looking[way] - look[way]) * 0.14;
+      // The head turns after the pointer, softly, and on every computer in the same time.
+      const share = 1 - Math.exp(-(turned ? now - turned : 16) / 110);
+      for (const way of ["side", "up"] as const) look[way] += (looking[way] - look[way]) * share;
+      const turning = Math.abs(looking.side - look.side) + Math.abs(looking.up - look.up) > 0.0004;
+      turned = turning ? now : 0;
       aim();
       renderer.render(scene, camera);
       tellDrawn();
       for (const old of leaving.splice(0)) old.free();
-      if (Math.abs(looking.side - look.side) + Math.abs(looking.up - look.up) > 0.0004) draw();
+      if (turning) draw();
     });
   }
 

@@ -7,7 +7,7 @@
  * new one, which it calls a view transition. The night is cut out as a circle that grows around the
  * same point as the goo, and the goo hides the line between the two.
  */
-import { pass, type Values, WHOLE } from "../gl";
+import { chip, pass, type Values, WHOLE } from "../gl";
 import { dice, grow, NUMBERS, TIMES, type Way, wayFrom } from "./growth";
 import { FIELD, GOO, PIECE, REACH, STRANDS } from "./shaders";
 
@@ -40,13 +40,7 @@ export interface Goo {
 
 /** Null when the browser cannot draw it: then the page simply changes. */
 export function createGoo(canvas: HTMLCanvasElement): Goo | null {
-  const gl = canvas.getContext("webgl2", {
-    alpha: true,
-    antialias: false,
-    depth: false,
-    stencil: false,
-    failIfMajorPerformanceCaveat: true,
-  });
+  const gl = chip(canvas, { antialias: false, depth: false });
   if (!gl?.getExtension("EXT_color_buffer_float")) return null;
   const putStrands = pass(gl, PIECE, STRANDS, SLOTS);
   const putField = pass(gl, WHOLE, FIELD, SLOTS);

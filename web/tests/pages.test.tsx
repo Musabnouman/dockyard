@@ -128,10 +128,10 @@ describe("signing in", () => {
 });
 
 describe("the overview", () => {
-  const lost = () => {
+  const lost = (days = 5) => {
     mia(null, { admin: true });
     members(({ role }) => role !== "maintainer");
-    const gone = happened("Mia", "member_removed", "Max", { at: ago(5) });
+    const gone = happened("Mia", "member_removed", "Max", { at: ago(days) });
     vi.mocked(api.getOverview).mockResolvedValue({
       ...{ people: 1, waiting: [], weeks: world.weeks },
       teams: [{ ...summary(world.team), lost_maintainer: gone }],
@@ -193,6 +193,19 @@ describe("the overview", () => {
     const words = page.getByRole("main");
     await expect.element(words).toMatchTextContent(text);
     if (link) await expect.element(words.getByRole("link", { name: link }).first()).toBeVisible();
+  });
+
+  test.each([
+    [5, /You removed Max 5 days ago\./, /The last change was 5 days ago\./],
+    [20, /You removed Max on \d+\s\w+/, /The last change was on \d+\s\w+/],
+  ])("what happened %i days ago stands in a whole sentence", async (days, removed, last) => {
+    world.latest = [happened("Ada", "team_created", undefined, { at: ago(days) })];
+    const quiet = await open("/");
+    await expect.element(quiet.getByRole("main")).toMatchTextContent(last);
+    await quiet.unmount();
+    lost(days);
+    const alarmed = await open("/");
+    await expect.element(alarmed.getByRole("main")).toMatchTextContent(removed);
   });
 
   test("an admin without any team is asked to create the first one", async () => {
@@ -543,9 +556,12 @@ describe("the frame around the pages", () => {
     const page = await open("/");
     await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
     await userEvent.keyboard("{Control>}k{/Control}");
+    const field = page.getByRole("combobox");
+    await expect.element(field).toHaveFocus();
     await userEvent.keyboard("nobody");
     await expect.element(page.getByText("Nothing is called “nobody”.")).toBeVisible();
-    await userEvent.keyboard("{Control>}a{/Control}Pay{Enter}");
+    await field.fill("Pay"); // Ctrl+A would select everything, but not on a Mac
+    await userEvent.keyboard("{Enter}");
     await expect.element(page.getByRole("heading", { name: "Payments" })).toBeVisible();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
     await expect.element(page.getByRole("main")).toHaveFocus();
@@ -555,6 +571,7 @@ describe("the frame around the pages", () => {
     mia(null, { admin: true });
     const page = await open("/");
     await page.getByRole("button", { name: "Search" }).click();
+    await expect.element(page.getByRole("combobox")).toHaveFocus();
     await userEvent.keyboard("new{Enter}");
     const name = page.getByRole("dialog", { name: "New team" }).getByLabelText("Name");
     await expect.element(name).toHaveFocus();

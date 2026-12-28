@@ -162,7 +162,7 @@ function useHeadline(teams: TeamSummary[], latest: Change[]): [string, ReactNode
       <>
         {lost && (
           <>
-            <Sentence change={lost} me={me} here /> <When at={lost.at} />.{" "}
+            <Sentence change={lost} me={me} here /> <When at={lost.at} inSentence />.{" "}
           </>
         )}
         Until someone else is maintainer, only platform admins can change who is in{" "}
@@ -189,7 +189,7 @@ function useHeadline(teams: TeamSummary[], latest: Change[]): [string, ReactNode
       {covered}{" "}
       {last && (
         <>
-          The last change was <When at={last.at} />.
+          The last change was <When at={last.at} inSentence />.
         </>
       )}
     </>,

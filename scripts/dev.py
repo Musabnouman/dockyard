@@ -191,7 +191,9 @@ def install_python_packages() -> None:
     """Exactly the versions in the lock file, checked against their hashes."""
     if not PYTHON.exists():
         run("uv", "venv", "--python", "3.12", API / ".venv")
-    run("uv", "pip", "sync", "-q", "--require-hashes", "requirements-dev.txt", cwd=API)
+    # Say where to. This script has an environment of its own, and uv would take that one.
+    sync = ("uv", "pip", "sync", "-q", "--python", PYTHON, "--require-hashes")
+    run(*sync, "requirements-dev.txt", cwd=API)
 
 
 def install_web_packages() -> None:

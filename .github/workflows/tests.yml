@@ -19,6 +19,9 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }} # only its newest version counts
 
+env:
+  COMPOSE_PROGRESS: quiet # Docker would write hundreds of lines about its downloads
+
 jobs:
   check:
     name: ${{ matrix.part }}

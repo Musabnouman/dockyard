@@ -8,6 +8,7 @@ import { defineConfig } from "@playwright/test";
  * "Projects" as the same folder, but the usual short command then loads Playwright twice, once
  * per spelling, and finds no tests.
  */
+declare const process: { env: Record<string, string | undefined> }; // all we need of Node.js
 const running = process.env.DOCKYARD_URL;
 
 export default defineConfig({
@@ -30,5 +31,6 @@ export default defineConfig({
         command: "uv run ../scripts/dev.py --e2e",
         url: "http://127.0.0.1:8000/api/version",
         timeout: 180_000,
+        stdout: "pipe", // if it does not start, the reason is there
       },
 });

@@ -647,12 +647,11 @@ describe("the yard behind the pages", () => {
             const { left, top, right, bottom } = free();
             const beside = left >= words.right || right <= words.left;
             const aboveOrBelow = top >= words.bottom || bottom <= words.top;
-            return {
-              clear: beside || aboveOrBelow,
-              room: right - left > 200 && bottom - top > 100,
-            };
+            const [wide, high] = [Math.round(right - left), Math.round(bottom - top)];
+            if (!beside && !aboveOrBelow) return `${address}: behind the words`;
+            return wide > 200 && high > 100 ? "fine" : `${address}: only ${wide} by ${high} pixels`;
           })
-          .toEqual({ clear: true, room: true });
+          .toBe("fine");
         await page.unmount();
       }
     } finally {

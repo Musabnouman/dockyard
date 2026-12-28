@@ -2,5 +2,4 @@ Dockyard
 Copyright 2026 Muhammad Musab
 
 Dockyard contains work by other people. Their names and licences are in
-web/public/third-party-notices.md. One file there keeps a licence of its own instead of the
-Apache License: web/src/yard/rays.ts (MIT + Commons Clause, from React Bits).
+web/public/third-party-notices.md.

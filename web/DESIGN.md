@@ -122,7 +122,8 @@ something in it changes, and stands still while nothing does.
 
 Three groups of people get something else instead: `--solid` for whoever asked their system for less
 transparency, plain system colours and no yard in high contrast, and a still picture of the yard on
-computers without a graphics chip.
+computers without a graphics chip. Some browsers do not admit that there is none and let the
+processor paint, two pictures per second. `gl.ts` therefore asks for the name of the painter.
 
 ## 5. Type
 
@@ -251,6 +252,10 @@ within five seconds**, because movement next to a text makes it hard to read for
 There is one limit for the page as a whole, and the style sheet, the shade behind the words and the
 camera all use it. When they had three different ones, windows between them showed a container
 behind the words. If you change it, change `yard/Yard.tsx` as well; a test looks at both sides of it.
+
+Letters are not equally wide on every computer, and some people set them further apart. So the page
+does not guess how high the words are: below 72rem it keeps 12rem free for the containers, after the
+words or before them, and grows if it must. The test uses the wide letters of WCAG 1.4.12.
 
 | Window narrower than | What changes                                                                                                                                   |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,22 +1,15 @@
-# The same on a Mac, as far as GitHub's Macs can: they cannot run our containers. This is not one of
-# the tests a pull request has to pass, because on some days GitHub has no Mac left to run it.
+# The same on a Mac, as far as GitHub's Macs can: they cannot run our containers. Once a week and by
+# hand, not for every pull request: on some days GitHub has no Mac left, and a red cross for that
+# would only frighten the person who sent the change.
 name: mac
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    paths: [scripts/**, .github/workflows/mac.yml] # where one system differs from another
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   mac:

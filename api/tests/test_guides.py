@@ -51,3 +51,9 @@ def test_every_command_exists() -> None:
     for script, options in used:
         for option in options.split():
             assert re.search(rf"(?<![\w-]){re.escape(option)}\b", known[script]), (script, option)
+
+
+def test_the_first_change_can_still_be_made() -> None:
+    said = r'open `([^`]+)`, replace the words "([^"]+)"'
+    [(path, words)] = re.findall(said, GUIDES["CONTRIBUTING.md"])
+    assert words in (ROOT / path).read_text(encoding="utf-8")

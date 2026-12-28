@@ -179,6 +179,35 @@ def images_in(node: str) -> set[str]:
     return set(lines.split())
 
 
+def pour(images: list[str], node: str) -> bool:
+    """From Docker straight into the node. False if it broke off."""
+    platform = read("docker", "version", "--format={{.Server.Os}}/{{.Server.Arch}}").strip()
+    save = subprocess.Popen(
+        ["docker", "save", f"--platform={platform}", *images], stdout=subprocess.PIPE
+    )
+    load = ["docker", "exec", "-i", node, "ctr", "-n", "k8s.io", "images", "import", "-"]
+    done = subprocess.run(load, stdin=save.stdout, stdout=subprocess.DEVNULL, check=False)
+    save.stdout.close()
+    save.wait()
+    return done.returncode == 0
+
+
+def wait_for_node(node: str, seconds: int = 120) -> None:
+    """Until its store of images answers, and Kubernetes too."""
+
+    def answers(*command: str) -> bool:
+        return subprocess.run(command, check=False, capture_output=True).returncode == 0
+
+    end = time.monotonic() + seconds
+    while not (
+        answers("docker", "exec", node, "ctr", "-n", "k8s.io", "version")
+        and answers(*KUBECTL, "get", "--raw=/readyz")
+    ):
+        if time.monotonic() > end:
+            sys.exit(f"{node} does not come back. What it says: docker logs --tail 50 {node}")
+        time.sleep(1)
+
+
 def copy_images(images: list[str], node: str) -> bool:
     """Copy what the node lacks from Docker into the node. True if there was anything to copy."""
     # An image gets another fingerprint on its way, because only the variant for this processor is
@@ -195,14 +224,14 @@ def copy_images(images: list[str], node: str) -> bool:
     if not lacking:
         return False
     print(f"    {node}: {', '.join(lacking)}", flush=True)
-    platform = read("docker", "version", "--format={{.Server.Os}}/{{.Server.Arch}}").strip()
-    save = subprocess.Popen(
-        ["docker", "save", f"--platform={platform}", *lacking], stdout=subprocess.PIPE
-    )
-    load = ["docker", "exec", "-i", node, "ctr", "-n", "k8s.io", "images", "import", "-"]
-    subprocess.run(load, stdin=save.stdout, stdout=subprocess.DEVNULL, check=True)
-    save.stdout.close()
-    save.wait()
+    for _ in range(3):
+        if pour(lacking, node):
+            break
+        # Rarely, a node restarts just now. It comes back by itself, but the copying does not.
+        print(f"    {node} broke off. Once more, as soon as it answers.", flush=True)
+        wait_for_node(node)
+    else:
+        sys.exit(f"{node} does not take the images. What it says: docker logs --tail 50 {node}")
     # Trust the result, not the exit code.
     if missing := {full_name(image) for image in lacking} - images_in(node):
         sys.exit(f"{node} still lacks {', '.join(sorted(missing))}")

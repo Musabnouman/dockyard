@@ -119,6 +119,9 @@ jobs:
       - name: What the cluster says
         if: failure()
         run: |
+          set +e # one that does not answer must not hide what the others say
+          docker ps --all --format '{{.Names}}: {{.Status}}'
+          docker logs k3d-dockyard-server-0 2>&1 | grep -v -E 'level=info|^I[0-9]{4} ' | tail -60
           kubectl --context k3d-dockyard get applications --namespace argocd
           kubectl --context k3d-dockyard get pods --all-namespaces --output wide
           kubectl --context k3d-dockyard get events --all-namespaces --sort-by .lastTimestamp | tail -40

@@ -129,6 +129,44 @@ def test_the_cluster_calls_images_by_their_full_name(short: str, full: str):
     assert cluster.full_name(short) == full
 
 
+@pytest.fixture
+def node(monkeypatch):
+    """A node without images. "breaks" says how often the copying breaks off."""
+    there: set[str] = set()
+    tries = []
+
+    def node(breaks: int) -> tuple[list, set]:
+        def pour(images: list[str], _: str) -> bool:
+            tries.append(images)
+            if len(tries) <= breaks:
+                return False
+            there.update(map(cluster.full_name, images))
+            return True
+
+        monkeypatch.setattr(cluster, "pour", pour)
+        return tries, there
+
+    monkeypatch.setattr(cluster, "wait_for_node", lambda _: None)
+    monkeypatch.setattr(cluster, "images_in", lambda _: there)
+    monkeypatch.setattr(cluster, "read", lambda *ask, **_: "sha256:1" if "inspect" in ask else "{}")
+    return node
+
+
+def test_a_node_that_restarts_in_the_middle_gets_its_images_again(node):
+    tries, there = node(breaks=2)
+    assert cluster.copy_images(["postgres:18"], "server") is True
+    assert tries == [["postgres:18"]] * 3
+    assert there == {"docker.io/library/postgres:18"}
+
+
+def test_a_node_that_never_takes_the_images_ends_the_script(node, monkeypatch):
+    node(breaks=99)
+    # Even if an older image with this name is there: it must not pass for the new one.
+    monkeypatch.setattr(cluster, "images_in", lambda _: {"docker.io/library/postgres:18"})
+    with pytest.raises(SystemExit, match="does not take the images"):
+        cluster.copy_images(["postgres:18"], "server")
+
+
 def test_the_list_of_backups_is_newest_first_and_only_backups(tmp_path, monkeypatch):
     monkeypatch.setattr(cluster, "BACKUPS", tmp_path)
     old = "dockyard-2026-12-24T09-07-04Z-7-teams-31-people.sql.gz"

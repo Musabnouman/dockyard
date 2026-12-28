@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        try: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        try: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,9 +31,9 @@ jobs:
         run: |
           docker events --filter type=container --format '{{.Time}} {{.Action}} {{.Actor.Attributes.name}} {{.Actor.Attributes.exitCode}}' > events.txt &
           (while sleep 1; do echo "$(date +%T) io: $(sed -n 2p /proc/pressure/io) free: $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo) MB"; done) > load.txt &
-          uv run scripts/cluster.py up
+          uv run python hunt.py
       - name: What happened
-        if: always()
+        if: failure()
         run: |
           grep -v -E "exec_(create|start|die)|health" events.txt || true
           for node in server-0 agent-0; do

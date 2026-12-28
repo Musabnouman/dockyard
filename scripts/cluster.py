@@ -84,9 +84,7 @@ POD_IMAGES = {  # copied into every node, so that the cluster also starts withou
     "quay.io/argoproj/argocd:v3.6.6": (
         "f9e5538c04b2939ba54b4b880af4eeefd5cd8a87b4c64c8eb7bafb2e7fa057dc"
     ),
-    "ecr-public.aws.com/docker/library/redis:8.6.4-alpine": (
-        "2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763"
-    ),
+    "redis:8.6.4-alpine": "2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763",
     "ghcr.io/stefanprodan/podinfo:7.0.0": (
         "c65807f0db417acb213e4e982c1be730f93a58f34a06ff5115c81b0fc0fa8ddf"
     ),

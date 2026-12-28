@@ -1,0 +1,46 @@
+# Temporary: builds the cluster many times to find out why a node sometimes restarts on the way.
+name: hunt
+on:
+  push:
+    branches: [hunt]
+permissions:
+  contents: read
+jobs:
+  up:
+    name: try ${{ matrix.try }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.5
+      - name: Install k3d
+        run: |
+          curl --fail --silent --show-error --location --output k3d \
+            https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64
+          echo "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  k3d" | sha256sum --check
+          sudo install k3d /usr/local/bin/ && rm k3d
+      - name: Create the cluster
+        run: |
+          docker events --filter type=container --format '{{.Time}} {{.Action}} {{.Actor.Attributes.name}} {{.Actor.Attributes.exitCode}}' > events.txt &
+          (while sleep 1; do echo "$(date +%T) io: $(sed -n 2p /proc/pressure/io) free: $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo) MB"; done) > load.txt &
+          uv run scripts/cluster.py up
+      - name: What happened
+        if: always()
+        run: |
+          grep -v -E "exec_(create|start|die)|health" events.txt || true
+          for node in server-0 agent-0; do
+            echo "=== $node: started $(docker inspect --format '{{.State.StartedAt}}, restarts: {{.RestartCount}}, out of memory: {{.State.OOMKilled}}' k3d-dockyard-$node)"
+            docker logs --timestamps k3d-dockyard-$node 2>&1 | grep -n -i -E "level=fatal|^[^ ]+ F[0-9]{4}|panic|exited|shutting down|is up and running|Starting k3s" | cut -c1-400 | tail -25 || true
+          done
+          echo "=== load"; cat load.txt
+      - name: The last words of the server
+        if: failure()
+        run: docker logs --timestamps k3d-dockyard-server-0 2>&1 | grep -v -E "level=info|^[^ ]+ I[0-9]{4}" | cut -c1-400 | tail -150

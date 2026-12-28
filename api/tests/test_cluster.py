@@ -25,6 +25,12 @@ def test_every_image_the_cluster_runs_is_pinned_and_copied_into_it():
     assert used - {"dockyard"} <= cluster.POD_IMAGES.keys()  # "dockyard" is built, not downloaded
 
 
+def test_argo_cd_takes_redis_from_the_same_list():
+    values = (ROOT / "platform" / "argocd" / "values.yaml").read_text(encoding="utf-8")
+    repository, tag = re.search(r"repository: (\S+)\n +tag: (\S+)", values).groups()
+    assert f"{repository}:{tag}" in map(cluster.full_name, cluster.POD_IMAGES)
+
+
 def test_development_uses_the_same_images_as_the_cluster():
     compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
     pinned = dict(re.findall(r"image: (\S+)@sha256:(\w{64})", compose))

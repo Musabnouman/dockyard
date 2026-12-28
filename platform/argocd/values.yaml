@@ -22,6 +22,14 @@ dex:
 notifications:
   enabled: false
 
+redis:
+  image:
+    # The chart takes this image from Amazon's registry. That one stops delivering when too much was
+    # downloaded from an internet address, and companies, universities and CI share theirs.
+    # Docker Hub has the same image, with the same fingerprint (scripts/cluster.py).
+    repository: docker.io/library/redis
+    tag: 8.6.4-alpine
+
 server:
   ingress:
     enabled: true

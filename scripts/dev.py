@@ -27,6 +27,7 @@ import sys
 import time
 import urllib.request
 import webbrowser
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -76,12 +77,6 @@ def ignore_clicks() -> None:
     if windows.GetConsoleMode(keyboard, ctypes.byref(mode)):  # 0 means: not a console window
         atexit.register(windows.SetConsoleMode, keyboard, mode)
         windows.SetConsoleMode(keyboard, (mode.value | 0x80) & ~0x40)  # 0x40: "quick edit"
-
-
-def docker_runs() -> bool:
-    """Installed is not enough: on Windows and macOS, Docker Desktop has to be open as well."""
-    ask = ["docker", "version", "--format", "{{.Server.Version}}"]
-    return subprocess.run(ask, check=False, capture_output=True).returncode == 0
 
 
 def answers(url: str) -> bool:
@@ -208,9 +203,15 @@ def install_web_packages() -> None:
 def assert_ready(*tools: str) -> None:
     """Say what is missing now, not after ten minutes."""
     if missing := [tool for tool in tools if shutil.which(tool) is None]:
-        sys.exit(f"Please install first: {', '.join(missing)}")
-    if "docker" in tools and not docker_runs():
-        sys.exit("Docker is not running. Open Docker Desktop, wait until it is ready, try again.")
+        sys.exit(f"Please install first: {', '.join(missing)}. README.md says how.")
+    if "docker" in tools:
+        ask = ["docker", "version", "--format", "{{.Server.Version}}"]
+        answer = subprocess.run(ask, check=False, capture_output=True, text=True)
+        if answer.returncode != 0:
+            sys.exit(
+                f"Docker does not answer:\n  {answer.stderr.strip()}\n"
+                "On Windows and macOS, open Docker Desktop and wait until it is ready."
+            )
 
 
 def assert_free(port: int) -> None:
@@ -335,5 +336,15 @@ def main() -> None:
             compose("stop", "sign-in", settings=settings, capture_output=True)
 
 
+def politely(main: Callable[[], None]) -> None:
+    """Run a script. If something goes wrong, its reason is the last thing one reads."""
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("Stopped.")
+    except subprocess.CalledProcessError as error:  # the program itself has said what is wrong
+        sys.exit(f"\nThis did not work: {' '.join(map(str, error.cmd[:4]))} ...")
+
+
 if __name__ == "__main__":
-    main()
+    politely(main)

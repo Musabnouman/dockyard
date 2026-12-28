@@ -30,7 +30,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dev import CLIENT_SECRET_FILE, ROOT, assert_ready, client_secret, ignore_clicks, run
+from dev import (
+    CLIENT_SECRET_FILE,
+    ROOT,
+    assert_ready,
+    client_secret,
+    ignore_clicks,
+    politely,
+    run,
+)
 
 NAME = "dockyard"
 HOME = CLIENT_SECRET_FILE.parent  # ~/.dockyard: what belongs to this computer and not into git
@@ -508,9 +516,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        sys.exit("Stopped.")
-    except subprocess.CalledProcessError as error:  # the program itself has said what is wrong
-        sys.exit(f"This did not work: {' '.join(map(str, error.cmd[:4]))} ...")
+    politely(main)

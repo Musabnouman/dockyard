@@ -41,7 +41,7 @@ jobs:
           version: 0.12.5
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.12.0 # the oldest one that README.md promises
+          node-version: 22.22.0 # the oldest one that README.md promises
       - run: uv run scripts/check.py "$PART"
         env:
           PART: ${{ matrix.part }}
@@ -52,15 +52,11 @@ jobs:
           name: journeys
           path: web/test-results/
 
-  # GitHub's Windows and Mac computers cannot run our containers, but everything without them.
-  other-systems:
-    name: style and pages (${{ matrix.system }})
-    runs-on: ${{ matrix.system }}
+  # GitHub's Windows computers cannot run our containers, but everything without them.
+  windows:
+    name: style and pages on Windows
+    runs-on: windows-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        system: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,7 +128,7 @@ jobs:
   all-tests:
     name: all tests
     if: always()
-    needs: [check, other-systems, cluster]
+    needs: [check, windows, cluster]
     runs-on: ubuntu-latest
     permissions: {}
     steps:

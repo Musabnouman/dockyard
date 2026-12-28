@@ -32,6 +32,7 @@ from dev import (
     ignore_clicks,
     install_python_packages,
     install_web_packages,
+    politely,
     test_services,
 )
 
@@ -115,7 +116,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        sys.exit("Stopped.")
+    politely(main)

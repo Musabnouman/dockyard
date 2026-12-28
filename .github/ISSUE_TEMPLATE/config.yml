@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/Musabnouman/dockyard/security/policy
+    about: Please do not write about it here, where everybody can read it. This page says how.

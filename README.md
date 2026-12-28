@@ -1,5 +1,7 @@
 # Dockyard
 
+[![tests](https://github.com/Musabnouman/dockyard/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Musabnouman/dockyard/actions/workflows/tests.yml)
+
 A self-hosted internal developer platform on Kubernetes. Every release is checked before it runs and watched after it runs.
 
 <picture>
@@ -7,7 +9,7 @@ A self-hosted internal developer platform on Kubernetes. Every release is checke
   <img src="docs/images/overview-day.webp" alt="The overview: a very large 1 and the words thing needs you, below them the headline Payments has no maintainer. Behind them stands a yard with one container per team, and on the container of Payments shines an amber lamp">
 </picture>
 
-> **Status:** early development. What works today: one command starts Dockyard in a Kubernetes cluster on your computer. People sign in with their company account, see which team needs somebody, manage people and roles, and read who changed what. The cluster does what git says, and every hour it makes a backup and tests it. The sections below describe the full design; the roadmap table shows what actually works.
+> **Status:** early development. What works today: one command starts Dockyard in a Kubernetes cluster on your computer. People sign in with their company account, see which team needs somebody, manage people and roles, and read who changed what. The cluster does what git says, and every hour it makes a backup and tests it. The sections below describe the full design; the roadmap table shows what actually works. You can help build the rest: [here is how](CONTRIBUTING.md).
 
 ## The problem
 
@@ -51,7 +53,7 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 |---|---|---|
 | 0 | Setup: tools, local cluster, registry access | done |
 | 1 | GitOps base: a change in git changes the cluster | done |
-| 2 | Control plane: sign-in, teams, roles | in progress: API, database, sign-in, permissions, web UI, own cluster and backups done; next, everything a new contributor needs |
+| 2 | Control plane: sign-in, teams, roles | done |
 | 3 | Build and deploy to staging, with rollback | planned |
 | 4 | Team isolation | planned |
 | 5 | Release passport enforced at admission | planned |
@@ -61,11 +63,21 @@ Every gate is a deterministic check that anyone can re-run and explain. Statisti
 | 9 | Model stamp: signed and scanned ML models | planned |
 | 10 | Backups, disaster-recovery drill, sample helpdesk app with an ML model, end-to-end demo | planned |
 
+## What you need
+
+| | Always: Docker and uv | To run it in Kubernetes: k3d, kubectl and Helm | To work on it: Node.js and Chrome |
+|---|---|---|---|
+| Windows | `winget install Docker.DockerDesktop astral-sh.uv` | `winget install k3d.k3d Kubernetes.kubectl Helm.Helm` | `winget install OpenJS.NodeJS.LTS Google.Chrome` |
+| macOS | `brew install uv`<br>`brew install --cask docker-desktop` | `brew install k3d kubectl helm` | `brew install node`<br>`brew install --cask google-chrome` |
+| Linux | [Docker Engine](https://docs.docker.com/engine/install/), [uv](https://docs.astral.sh/uv/getting-started/installation/) | [k3d](https://k3d.io/#installation), [kubectl](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/), [Helm](https://helm.sh/docs/intro/install/) | [Node.js](https://nodejs.org/en/download), [Chrome](https://www.google.com/chrome/) |
+
+Then open a new terminal, and on Windows and macOS start Docker Desktop. The oldest versions that are tested: Docker 28, k3d 5.9, Helm 3.22 and Node.js 22.22. uv brings the right Python by itself.
+
 ## Run it
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) 28 or newer, [k3d](https://k3d.io) 5.9, [kubectl](https://kubernetes.io/docs/tasks/tools/), [Helm](https://helm.sh) 4 and [uv](https://docs.astral.sh/uv/), and about 3 GB of free memory. The first start downloads about 1 GB.
+With about 3 GB of free memory, this starts Dockyard in a small Kubernetes cluster on your computer. The first time it downloads about 1 GB.
 
-```powershell
+```
 git clone https://github.com/Musabnouman/dockyard.git
 cd dockyard
 uv run scripts/cluster.py up
@@ -83,7 +95,7 @@ Then open http://dockyard.localhost:8080 and sign in as `carol@example.com` with
 
 `k3d cluster stop dockyard` frees the memory, `k3d cluster start dockyard` continues where you left off.
 
-So far this is tested on Windows 10 with Docker Desktop. The script is written for macOS and Linux as well; reports are welcome.
+It is used on Windows 10 with Docker Desktop, and for every change GitHub builds the whole cluster on Ubuntu 24.04. Nobody has told us yet how it goes on a Mac. [Would you?](https://github.com/Musabnouman/dockyard/issues/new/choose)
 
 ### What "up" does
 
@@ -91,7 +103,7 @@ So far this is tested on Windows 10 with Docker Desktop. The script is written f
 2. It builds Dockyard from this folder: one image with the API and the pages.
 3. It creates a cluster with two nodes ([k3d](https://k3d.io): Kubernetes inside Docker) and copies the images into them, so that it also starts without internet.
 4. It makes the passwords, once. They exist only in the cluster and in `~/.dockyard`, never in git.
-5. It installs [Argo CD](https://argo-cd.readthedocs.io) and points it at [`gitops/`](gitops). From then on Argo CD keeps the cluster equal to the `main` branch of this repository: a push changes the cluster, and a change made by hand is undone.
+5. It installs [Argo CD](https://argo-cd.readthedocs.io) and points it at [`gitops/`](gitops). From then on Argo CD keeps the cluster equal to the `main` branch of this repository: a push changes the cluster, and a change made by hand is undone. In a copy of your own (a fork), the cluster follows your copy and the branch you are on.
 
 ### Your data
 
@@ -116,9 +128,9 @@ What this does not do: a backup every hour means that up to one hour of changes 
 
 ## Develop Dockyard
 
-You need Docker, uv, Node.js 22.12 or newer, and Google Chrome for the tests. The cluster above is only needed for work on deployments.
+[CONTRIBUTING.md](CONTRIBUTING.md) leads you to your first change, step by step. The short version:
 
-```powershell
+```
 uv run scripts/dev.py
 ```
 
@@ -130,27 +142,20 @@ This starts PostgreSQL, a sign-in provider, the API and the web UI, with demo te
 | `--fresh` | Deletes all local data, also teams you made yourself, and starts with the demo company again |
 | `--services` | Only the database and the sign-in provider, for the API tests |
 
-### Tests
-
-| What | Command |
-|---|---|
-| The API and the backups, against a real PostgreSQL | `uv run scripts/dev.py --services`, then in `api/`: `.\.venv\Scripts\python.exe -m pytest` |
-| The pages in a real browser, with a pretend API | in `web/`: `npm test` |
-| Everything together, the way a person uses it: real sign-in, real database | in `web/`: `npm run e2e` |
-| Style and types | in `web/`: `npm run check`; in `api/`: `.\.venv\Scripts\python.exe -m ruff check ..` |
+`uv run scripts/check.py` runs all the tests: the style of the code, the API and the backups with a real PostgreSQL, the pages in a real browser, and everything together the way a person uses it. GitHub runs the same command for every pull request.
 
 ### The API
 
 `api/` holds the control plane: Python 3.12, FastAPI, SQLAlchemy, Alembic, PostgreSQL 18. The database is built by the same migrations in tests and in production, and the tests treat every warning as an error.
 
-Dependencies are listed in `pyproject.toml` and pinned, with hashes, in `requirements.txt` and `requirements-dev.txt`. After changing `pyproject.toml`, regenerate both:
+Dependencies are listed in `pyproject.toml` and pinned, with hashes, in `requirements.txt` and `requirements-dev.txt`. After changing `pyproject.toml`, write both again, in `api/`:
 
-```powershell
+```
 uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 -o requirements.txt
 uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 --extra dev -o requirements-dev.txt
 ```
 
-After changing an endpoint, run `python -m dockyard_api.contract` and then `npm run types` in `web/`. The UI gets its types from the API this way, and a test fails if the two disagree.
+After changing an endpoint, run `uv run scripts/check.py style --fix`. The pages get their types from the API this way, and a test fails if the two disagree.
 
 ### The web UI
 

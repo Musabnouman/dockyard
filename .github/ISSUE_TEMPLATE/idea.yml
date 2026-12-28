@@ -1,0 +1,23 @@
+name: An idea
+description: Something that Dockyard should do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What is hard today?
+      description: Tell us about the situation, not only about the solution. Perhaps there is a second one.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you like to build it?
+      options:
+        - "No, it is only an idea"
+        - "Yes, if somebody shows me where to begin"
+        - "Yes"

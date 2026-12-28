@@ -1,0 +1,33 @@
+name: Something does not work
+description: Also if you are not sure whose fault it is, and also if it is only unclear.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A picture says a lot. You can paste it here.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: The commands you typed, or what you clicked, one after the other.
+      placeholder: |
+        1. uv run scripts/dev.py
+        2. Sign in as carol@example.com
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Your computer
+      placeholder: Windows 11 with Docker Desktop, Chrome
+  - type: textarea
+    id: output
+    attributes:
+      label: What does the terminal say?
+      description: The last lines are enough. Look through them first and take out passwords and names, because everybody can read this.
+      render: text

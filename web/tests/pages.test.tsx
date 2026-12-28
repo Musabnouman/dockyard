@@ -556,9 +556,12 @@ describe("the frame around the pages", () => {
     const page = await open("/");
     await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
     await userEvent.keyboard("{Control>}k{/Control}");
+    const field = page.getByRole("combobox");
+    await expect.element(field).toHaveFocus();
     await userEvent.keyboard("nobody");
     await expect.element(page.getByText("Nothing is called “nobody”.")).toBeVisible();
-    await userEvent.keyboard("{Control>}a{/Control}Pay{Enter}");
+    await field.fill("Pay"); // Ctrl+A would select everything, but not on a Mac
+    await userEvent.keyboard("{Enter}");
     await expect.element(page.getByRole("heading", { name: "Payments" })).toBeVisible();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
     await expect.element(page.getByRole("main")).toHaveFocus();
@@ -568,6 +571,7 @@ describe("the frame around the pages", () => {
     mia(null, { admin: true });
     const page = await open("/");
     await page.getByRole("button", { name: "Search" }).click();
+    await expect.element(page.getByRole("combobox")).toHaveFocus();
     await userEvent.keyboard("new{Enter}");
     const name = page.getByRole("dialog", { name: "New team" }).getByLabelText("Name");
     await expect.element(name).toHaveFocus();

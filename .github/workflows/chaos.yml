@@ -1,0 +1,53 @@
+# Temporary: kills a node while the images are copied into it. Does "up" still reach its end?
+name: chaos
+on:
+  push:
+    branches: [chaos]
+permissions:
+  contents: read
+jobs:
+  up:
+    name: ${{ matrix.script }} ${{ matrix.node }} after ${{ matrix.after }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { script: cluster_before, node: server-0, after: 12 }
+          - { script: cluster, node: server-0, after: 3 }
+          - { script: cluster, node: server-0, after: 12 }
+          - { script: cluster, node: server-0, after: 25 }
+          - { script: cluster, node: agent-0, after: 12 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.5
+      - name: Install k3d
+        run: |
+          curl --fail --silent --show-error --location --output k3d \
+            https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64
+          echo "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  k3d" | sha256sum --check
+          sudo install k3d /usr/local/bin/ && rm k3d
+      - name: Create the cluster and lose a node on the way
+        env:
+          SCRIPT: ${{ matrix.script }}
+          NODE: k3d-dockyard-${{ matrix.node }}
+          AFTER: ${{ matrix.after }}
+        run: |
+          uv run "scripts/$SCRIPT.py" up > up.txt 2>&1 &
+          up=$!
+          until grep -q "^    $NODE: " up.txt || ! kill -0 $up 2>/dev/null; do sleep 0.2; done
+          sleep "$AFTER"
+          echo "KILLED at $(date +%T)" >> up.txt
+          docker exec "$NODE" sh -c 'kill -9 $(ps | grep -E "/bin/k3s (server|agent)" | grep -v grep | awk "{print \$1}")' || true
+          code=0; wait $up || code=$?
+          grep -v "^    k3d-dockyard-[a-z0-9-]*: rancher" up.txt
+          docker inspect --format '{{.Name}} RESTARTS: {{.RestartCount}}' k3d-dockyard-server-0 k3d-dockyard-agent-0
+          kubectl --context k3d-dockyard get nodes || true
+          exit $code
+      - name: Does Dockyard answer
+        run: curl --fail --silent --show-error http://dockyard.localhost:8080/healthz

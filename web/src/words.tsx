@@ -33,6 +33,8 @@ export const daysAgo = (at: Date, now = new Date()) =>
 export const date = (at: Date, now = new Date()) =>
   (at.getFullYear() === now.getFullYear() ? dayAndMonth : withYear)(at);
 
+const DAYS_WE_COUNT = 7;
+
 export function when(at: Date, now = new Date()): string {
   const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
   if (minutes < 1) return "just now";
@@ -40,7 +42,7 @@ export function when(at: Date, now = new Date()): string {
   const days = daysAgo(at, now);
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
-  return days < 7 ? `${days} days ago` : date(at, now);
+  return days < DAYS_WE_COUNT ? `${days} days ago` : date(at, now);
 }
 
 /** The heading above all changes of one day. */
@@ -50,12 +52,21 @@ export function dayHeading(at: Date, now = new Date()): string {
   return at.getFullYear() === now.getFullYear() ? withWeekday(at) : withYear(at);
 }
 
-export function When({ at }: { at: string }) {
+type WhenProps = {
+  at: string;
+  /** In the middle of a sentence it is "6 days ago", but "on 21 December". */
+  inSentence?: boolean;
+};
+
+export function When({ at, inSentence = false }: WhenProps) {
   const moment = new Date(at);
   return (
-    <time dateTime={at} title={exact(moment)}>
-      {when(moment)}
-    </time>
+    <>
+      {inSentence && daysAgo(moment) >= DAYS_WE_COUNT && "on "}
+      <time dateTime={at} title={exact(moment)}>
+        {when(moment)}
+      </time>
+    </>
   );
 }
 

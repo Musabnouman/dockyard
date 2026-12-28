@@ -8,7 +8,8 @@
   },
   "scripts": {
     "build": "tsc && vite build",
-    "check": "biome check . && npm run types -- --check",
+    "check": "biome check . && tsc && npm run types -- --check",
+    "fix": "biome check --write .",
     "test": "vitest run",
     "e2e": "node node_modules/@playwright/test/cli.js test",
     "types": "openapi-typescript ../api/openapi.json -o src/api-types.d.ts"

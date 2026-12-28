@@ -1,7 +1,9 @@
 """scripts/cluster.py and the files in gitops/ have to agree with each other. No cluster needed."""
 
 import re
+import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -38,6 +40,74 @@ def test_the_cluster_runs_the_version_of_this_code():
 def test_nothing_in_the_cluster_needs_a_key_to_read_the_repository():
     addresses = {url for text in FILES for url in re.findall(r"repoURL: (\S+)", text)}
     assert addresses and all(url.startswith("https://") for url in addresses)
+
+
+def test_every_app_is_in_the_list_that_argo_cd_reads():
+    apps = ROOT / "gitops" / "apps"
+    listed = re.findall(r"^  - (\S+)", (apps / "kustomization.yaml").read_text(), re.MULTILINE)
+    assert set(listed) | {"kustomization.yaml"} == {path.name for path in apps.iterdir()}
+
+
+def test_a_cluster_from_a_copy_of_dockyard_follows_the_copy():
+    assert cluster.root_application(*cluster.ORIGINAL) == (ROOT / "gitops/root.yaml").read_text()
+    root = cluster.root_application("https://github.com/you/dockyard.git", "my-idea")
+    assert re.findall(r"(?:repoURL|value): (https:\S+)", root) == [
+        "https://github.com/you/dockyard.git",  # of the list of apps
+        "https://github.com/you/dockyard.git",  # of every app in it
+    ]
+    assert re.findall(r"(?:targetRevision|value): ([^h]\S+)", root) == ["my-idea", "my-idea"]
+
+
+@pytest.fixture
+def clone(tmp_path, monkeypatch) -> Callable[..., str]:
+    """Runs git in somebody's clone of their copy of Dockyard. The server is a folder here."""
+    server, folder = str(tmp_path / "server.git"), str(tmp_path / "clone")
+
+    def git(*command: str) -> str:
+        who = ("-c", "user.name=You", "-c", "user.email=you@example.com")
+        done = subprocess.run(["git", *who, *command], check=True, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    git("init", "--quiet", "--bare", "--initial-branch=main", server)
+    git("clone", "--quiet", server, folder)
+    git("-C", folder, "commit", "--quiet", "--allow-empty", "--message=Hello")
+    git("-C", folder, "push", "--quiet", "origin", "HEAD:main")
+    monkeypatch.setattr(cluster, "ROOT", Path(folder))
+    return lambda *command: git("-C", folder, *command)
+
+
+def test_the_cluster_follows_your_branch_once_it_is_pushed(clone):
+    server = clone("remote", "get-url", "origin")
+    assert cluster.followed() == (server, "main")
+    clone("switch", "--quiet", "--create", "my-idea")
+    assert cluster.followed() == (server, "main")  # only this computer knows the branch
+    clone("push", "--quiet", "origin", "my-idea")
+    assert cluster.followed() == (server, "my-idea")
+    # GitHub tests a pull request on a single commit, which is on no branch.
+    clone("checkout", "--quiet", "--detach")
+    assert cluster.followed() == (server, clone("rev-parse", "HEAD"))
+
+
+def test_a_repository_that_does_not_answer_is_not_followed(clone):
+    clone("remote", "set-url", "origin", clone("remote", "get-url", "origin") + "-gone")
+    assert cluster.followed() is None
+
+
+def test_a_downloaded_folder_follows_the_original(clone):
+    clone("remote", "remove", "origin")
+    assert cluster.followed() == cluster.ORIGINAL
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://github.com/you/dockyard.git",
+        "git@github.com:you/dockyard.git",
+        "ssh://git@github.com/you/dockyard.git",
+    ],
+)
+def test_the_cluster_reads_the_repository_without_a_key(address: str):
+    assert cluster.without_key(address) == "https://github.com/you/dockyard.git"
 
 
 @pytest.mark.parametrize(

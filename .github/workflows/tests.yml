@@ -1,0 +1,138 @@
+# Tests every pull request and every change of main. Each job runs one command, and the same command
+# works on any computer: see CONTRIBUTING.md.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays: does it still work, although nobody has changed anything?
+  workflow_dispatch: # a button on GitHub
+
+# What the jobs may do with this repository: read it. A pull request runs a stranger's code, so there
+# is no key or password here that it could take.
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # only its newest version counts
+
+jobs:
+  check:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false # what one part finds says nothing about the others
+      matrix:
+        part: [style, api, pages, journeys]
+    steps:
+      # Pinned to a commit. A tag such as "v7" can be moved to other code later, a commit cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # do not leave GitHub's token on the disk
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.12.0 # the oldest one that README.md promises
+      - run: uv run scripts/check.py "$PART"
+        env:
+          PART: ${{ matrix.part }}
+      - name: Keep a recording of what failed in the browser
+        if: failure() && matrix.part == 'journeys'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: journeys
+          path: web/test-results/
+
+  # GitHub's Windows and Mac computers cannot run our containers, but everything without them.
+  other-systems:
+    name: style and pages (${{ matrix.system }})
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: uv run scripts/check.py style pages
+
+  # The whole platform, from nothing: Kubernetes, Argo CD, the database, a backup and its return.
+  cluster:
+    name: cluster
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install k3d
+        run: |
+          curl --fail --silent --show-error --location --output k3d \
+            https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64
+          echo "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  k3d" | sha256sum --check
+          sudo install k3d /usr/local/bin/ && rm k3d
+      - name: Create the cluster
+        run: uv run scripts/cluster.py up
+      - name: Work in it like a person
+        working-directory: web
+        env:
+          DOCKYARD_URL: http://dockyard.localhost:8080
+        run: |
+          npm ci --no-audit --no-fund
+          npm run e2e -- signing-in teams
+      - name: Make a backup and put it back
+        run: |
+          uv run scripts/cluster.py backup
+          uv run scripts/cluster.py restore "$(ls ~/.dockyard/backups | tail -1)"
+      - name: Lose the secret of the sign-in service, and let "up" repair it
+        run: |
+          rm ~/.dockyard/oidc-client-secret
+          uv run scripts/cluster.py up
+      - name: Sign in again
+        working-directory: web
+        env:
+          DOCKYARD_URL: http://dockyard.localhost:8080
+        run: npm run e2e -- signing-in
+      - name: Delete the cluster, but not the backups
+        run: |
+          uv run scripts/cluster.py down
+          ls -l ~/.dockyard/backups
+      - name: What the cluster says
+        if: failure()
+        run: |
+          kubectl --context k3d-dockyard get applications --namespace argocd
+          kubectl --context k3d-dockyard get pods --all-namespaces --output wide
+          kubectl --context k3d-dockyard get events --all-namespaces --sort-by .lastTimestamp | tail -40
+          kubectl --context k3d-dockyard logs --namespace dockyard deployment/dockyard --all-containers --tail 40
+
+  # One name to ask for, however the list of jobs changes.
+  all-tests:
+    name: all tests
+    if: always()
+    needs: [check, other-systems, cluster]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: test "$RESULTS" = "success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

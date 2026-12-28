@@ -1,5 +1,6 @@
-# The root Application ("app of apps"). scripts/cluster.py applies it once.
-# From then on, Argo CD creates and updates every Application found in gitops/apps/.
+# The root Application ("app of apps"). From here, Argo CD creates and updates every Application in
+# gitops/apps/. scripts/cluster.py applies this file, with the address and the branch of the folder
+# it runs in: whoever works on a copy of Dockyard gets a cluster that follows the copy.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -11,6 +12,17 @@ spec:
     repoURL: https://github.com/Musabnouman/dockyard.git
     targetRevision: main
     path: gitops/apps
+    kustomize:
+      patches:  # the same address and branch for all of them
+        - target:
+            kind: Application
+          patch: |
+            - op: replace
+              path: /spec/source/repoURL
+              value: https://github.com/Musabnouman/dockyard.git
+            - op: replace
+              path: /spec/source/targetRevision
+              value: main
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

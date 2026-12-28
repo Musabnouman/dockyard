@@ -1,3 +1,6 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Dockyard in a Kubernetes cluster of its own, on this computer: Windows, macOS or Linux.
 
     uv run scripts/cluster.py up         create the cluster, or bring it up to date
@@ -11,8 +14,10 @@ Backups are in ~/.dockyard/backups. Deleting the cluster does not touch them.
 """
 
 import argparse
+import base64
 import hashlib
 import json
+import os
 import re
 import secrets
 import shutil
@@ -25,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dev import CLIENT_SECRET_FILE, ROOT, client_secret, docker_runs, ignore_clicks, run
+from dev import CLIENT_SECRET_FILE, ROOT, assert_ready, client_secret, ignore_clicks, run
 
 NAME = "dockyard"
 HOME = CLIENT_SECRET_FILE.parent  # ~/.dockyard: what belongs to this computer and not into git
@@ -33,6 +38,7 @@ BACKUPS = HOME / "backups"
 BACKUPS_IN_NODE = "/dockyard-backups"  # gitops/workloads/dockyard/backup.yaml looks there
 WORKLOAD = ROOT / "gitops" / "workloads" / "dockyard"
 NOTE = "/var/lib/dockyard-images.json"  # in every node: what was copied into it
+ORIGINAL = ("https://github.com/Musabnouman/dockyard.git", "main")  # as in gitops/root.yaml
 
 # Every image, pinned by digest. A tag such as "v2.46.1" can be moved to other content later. A
 # digest is the fingerprint of the content itself, so it cannot. Docker downloads each one once.
@@ -126,6 +132,14 @@ def put(thing: dict) -> None:
     """Create this object in the cluster, or change it to be like this."""
     apply = ("apply", "--server-side", "--force-conflicts", "--filename=-")
     read(*KUBECTL, *apply, input=json.dumps(thing))
+
+
+def secret(namespace: str, name: str) -> dict[str, str]:
+    """What is in this secret; nothing if it does not exist."""
+    where = ("secret", name, "--namespace", namespace)
+    found = read(*KUBECTL, "get", *where, "--ignore-not-found", "--output=json")
+    values = json.loads(found)["data"] if found else {}
+    return {key: base64.b64decode(value).decode() for key, value in values.items()}
 
 
 def put_secret(namespace: str, name: str, **values: str) -> None:
@@ -250,17 +264,76 @@ def install_argo_cd() -> None:
     )
 
 
-def put_secrets() -> None:
-    put_secret("dex", "dex-client", client_secret=client_secret())
+def git(*command: str) -> subprocess.CompletedProcess[str]:
+    """Ask git, without the logins that this computer knows: Argo CD in the cluster has none."""
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS": ""}
+    ask = ["git", "-C", str(ROOT), "-c", "credential.helper=", *command]
+    return subprocess.run(ask, check=False, capture_output=True, text=True, env=env)
+
+
+def without_key(address: str) -> str:
+    """git@github.com:you/dockyard.git needs a key, https://github.com/you/dockyard.git does not."""
+    return re.sub(r"^(?:ssh://)?git@([^:/]+)[:/]", r"https://\1/", address)
+
+
+def followed() -> tuple[str, str] | None:
+    """The repository and the branch that the cluster shall be like: those of this folder.
+
+    None if nobody can say at the moment, for example without internet.
+    """
+    if not shutil.which("git") or not (origin := git("remote", "get-url", "origin").stdout.strip()):
+        return ORIGINAL  # downloaded, not cloned
+    address = without_key(origin)
+    branch = git("symbolic-ref", "--short", "--quiet", "HEAD").stdout.strip()
+    if not branch:  # one commit instead of a branch: this is how GitHub tests a pull request
+        return address, git("rev-parse", "HEAD").stdout.strip()
+    answer = git("ls-remote", "--exit-code", address, f"refs/heads/{branch}").returncode
+    if answer == 2:  # it answers, but nobody has pushed this branch yet
+        return address, "main"
+    return (address, branch) if answer == 0 else None
+
+
+def root_application(address: str, revision: str) -> str:
+    """gitops/root.yaml for this repository instead of the original one."""
+    root = (ROOT / "gitops" / "root.yaml").read_text(encoding="utf-8")
+    branch = re.compile(rf"(targetRevision|value): {ORIGINAL[1]}$", re.MULTILINE)
+    return branch.sub(rf"\1: {revision}", root.replace(ORIGINAL[0], address))
+
+
+def follow_git() -> None:
+    """Tell Argo CD which repository to follow."""
+    source = followed()
+    if source is None:
+        if exists("application", "root", "--namespace=argocd"):
+            print("    cannot reach the repository, so the cluster follows the same one as before")
+            return
+        print("    the repository of this folder is private or out of reach")
+        source = ORIGINAL
+    read(*KUBECTL, "apply", "--filename=-", input=root_application(*source))
+    print(f"    it follows {source[0]} ({source[1]})")
+
+
+def put_secrets() -> bool:
+    """True if a program that is already running knows an old one."""
     # Made once. The database stores its passwords in its volume when it starts for the first
     # time, so new ones here would only lock Dockyard out.
     if not exists("secret", "database", "--namespace", NAME):
         who = ("postgres", "owner", "api", "backup")
         put_secret(NAME, "database", **{name: secrets.token_hex(24) for name in who})
-    if not exists("secret", NAME, "--namespace", NAME):
-        put_secret(
-            NAME, NAME, oidc_client_secret=client_secret(), session_secret=secrets.token_hex(32)
-        )
+    # Dockyard and the sign-in provider have to agree on this one. It is a new one if somebody
+    # has deleted ~/.dockyard. A new session secret would sign everybody out, so that one stays.
+    shared, known = client_secret(), secret(NAME, NAME)
+    session = known.get("session-secret") or secrets.token_hex(32)
+    put_secret("dex", "dex-client", client_secret=shared)
+    put_secret(NAME, NAME, oidc_client_secret=shared, session_secret=session)
+    return known.get("oidc-client-secret", shared) != shared
+
+
+def restart(namespace: str, name: str) -> None:
+    if exists("deployment", name, "--namespace", namespace):  # not yet in a new cluster
+        which = ("--namespace", namespace, f"deployment/{name}")
+        read(*KUBECTL, "rollout", "restart", *which)
+        read(*KUBECTL, "rollout", "status", "--timeout=5m", *which)
 
 
 def dockyard_answers() -> bool:
@@ -320,13 +393,14 @@ def up(_: argparse.Namespace) -> None:
     give_memory_back(nodes[0])
     step("Argo CD: from now on the cluster does what git says")
     install_argo_cd()
-    put_secrets()
-    read(*KUBECTL, "apply", "--filename", ROOT / "gitops" / "root.yaml")
-    if any(changed) and exists("deployment", NAME, "--namespace", NAME):
-        # The name of the image is the same as before, so Kubernetes sees no reason to restart.
-        in_namespace = ("--namespace", NAME, f"deployment/{NAME}")
-        read(*KUBECTL, "rollout", "restart", *in_namespace)
-        read(*KUBECTL, "rollout", "status", "--timeout=5m", *in_namespace)
+    new_secret = put_secrets()
+    follow_git()
+    # Kubernetes sees no reason to restart them: the image has the same name as before, and a
+    # program only reads its secrets when it starts.
+    if new_secret:
+        restart("dex", "dex")
+    if any(changed) or new_secret:
+        restart(NAME, NAME)
     step("Waiting for Dockyard")
     wait_for_dockyard()
     print(WELCOME)
@@ -428,10 +502,7 @@ def main() -> None:
     commands.choices["restore"].add_argument("name", nargs="?", help="a file in the folder")
     commands.choices["down"].add_argument("--no-backup", action="store_true")
     options = parser.parse_args()
-    if missing := [tool for tool in ("docker", "k3d", "kubectl", "helm") if not shutil.which(tool)]:
-        sys.exit(f"Please install first: {', '.join(missing)}")
-    if not docker_runs():
-        sys.exit("Docker is not running. Open Docker Desktop, wait until it is ready, try again.")
+    assert_ready("docker", "k3d", "kubectl", "helm")
     ignore_clicks()
     options.command(options)
 

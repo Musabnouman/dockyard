@@ -1,14 +1,18 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Start Dockyard for development with one command, on Windows, macOS or Linux.
 
-    python scripts/dev.py              live reload: save a file and the page updates itself
-    python scripts/dev.py --built      like production: the API serves the finished pages
-    python scripts/dev.py --e2e        like --built, on a fresh throwaway database (browser tests)
-    python scripts/dev.py --services   only the database and the sign-in provider (API tests)
+    uv run scripts/dev.py              live reload: save a file and the page updates itself
+    uv run scripts/dev.py --built      like production: the API serves the finished pages
+    uv run scripts/dev.py --e2e        like --built, on a fresh throwaway database (browser tests)
+    uv run scripts/dev.py --services   only the database and the sign-in provider (API tests)
 
 The first two also take --fresh: throw the local data away and start with the demo company again.
 
 Needs Docker, uv and Node.js. Dockyard is always at http://127.0.0.1:8000. Safe to run again.
-The Kubernetes cluster (scripts/cluster.py) is needed only for work on deployments.
+The Kubernetes cluster (scripts/cluster.py) is needed only for work on deployments, and
+scripts/check.py runs all the tests.
 """
 
 import argparse
@@ -176,17 +180,35 @@ def empty_database(name: str, settings: dict[str, str]) -> None:
     create_database(name, settings)
 
 
-def install_packages() -> None:
-    """Exactly the versions in the lock files, checked against their hashes."""
+def test_services() -> None:
+    """The database and the sign-in provider, which stay on until somebody stops them."""
+    settings = prepare_settings()
+    start_services(settings)
+    create_database("dockyard_test", settings)
+
+
+def install_python_packages() -> None:
+    """Exactly the versions in the lock file, checked against their hashes."""
     if not PYTHON.exists():
         run("uv", "venv", "--python", "3.12", API / ".venv")
     run("uv", "pip", "sync", "-q", "--require-hashes", "requirements-dev.txt", cwd=API)
+
+
+def install_web_packages() -> None:
     lock, installed = (
         WEB / "package-lock.json",
         WEB / "node_modules" / ".package-lock.json",
     )
     if not installed.exists() or installed.stat().st_mtime < lock.stat().st_mtime:
         run(shutil.which("npm"), "ci", "--no-audit", "--no-fund", cwd=WEB)
+
+
+def assert_ready(*tools: str) -> None:
+    """Say what is missing now, not after ten minutes."""
+    if missing := [tool for tool in tools if shutil.which(tool) is None]:
+        sys.exit(f"Please install first: {', '.join(missing)}")
+    if "docker" in tools and not docker_runs():
+        sys.exit("Docker is not running. Open Docker Desktop, wait until it is ready, try again.")
 
 
 def assert_free(port: int) -> None:
@@ -241,20 +263,15 @@ def main() -> None:
     if options.fresh and (options.e2e or options.services):
         parser.error("--fresh is for the live and the built mode")
 
-    needed = ["docker", "uv"] if options.services else ["docker", "uv", "node", "npm"]
-    if missing := [tool for tool in needed if shutil.which(tool) is None]:
-        sys.exit(f"Please install first: {', '.join(missing)}")
-    if not docker_runs():
-        sys.exit("Docker is not running. Open Docker Desktop, wait until it is ready, try again.")
-
     ignore_clicks()
-    settings = prepare_settings()
     if options.services:
-        start_services(settings)
-        create_database("dockyard_test", settings)
+        assert_ready("docker", "uv")
+        test_services()
         print("The database and the sign-in provider are running.")
         return
 
+    assert_ready("docker", "uv", "node", "npm")
+    settings = prepare_settings()
     built = options.built or options.e2e
     ports = [8000] if built else [8000, 8001]  # the API has the last one
     for port in ports:
@@ -279,7 +296,8 @@ def main() -> None:
     if options.fresh:
         empty_database("dockyard", settings)
 
-    install_packages()
+    install_python_packages()
+    install_web_packages()
     processes = start_dockyard(built, env)
     try:
         run(PYTHON, "-m", "alembic", "upgrade", "head", cwd=API, env=env)

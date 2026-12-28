@@ -23,6 +23,7 @@ dev = [
     "pytest",
     "httpx2",  # test client transport; Starlette 1.x deprecates plain httpx (checked: github.com/pydantic/httpx2)
     "ruff",
+    "zizmor",  # looks for security mistakes in .github/workflows
 ]
 
 [tool.pytest.ini_options]
